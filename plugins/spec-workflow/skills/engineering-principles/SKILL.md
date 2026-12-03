@@ -1,47 +1,49 @@
 ---
 name: engineering-principles
-description: Named engineering principles that briefs, reviews, and handoffs cite by name (e.g. "fix-root-causes", "test-behavior"). Covers deletion bias, data shape first, root causes, boundaries, types, idempotence, shared state, verification, measurement, and delegation. Load when implementing, fixing, planning, reviewing, or when a brief or review cites a principle.
+description: The 24 pstack principles that briefs, plans, reviews, and handoffs cite by name (Laziness Protocol, Foundational Thinking, Prove It Works, Fix Root Causes, ...). Load when implementing, fixing, planning, reviewing, or when a brief or review cites a principle.
 ---
 
 # Engineering principles
 
-Each principle has a name you can cite in a handoff, a bug, or a review ("fix-root-causes: the guard hides why the row is missing"). Cite only the ones that changed a decision, and say which decision. Each name links to the full rule (its triggers, pattern, and the signs you skipped it); open it when the principle applies to what you are doing. None of them is a line-count target: a smaller diff is good when it solves the problem, never a gate on its own.
+pstack's principle index, copied from the Principles section of its `poteto-mode` skill. Each entry names when it applies and links to the full rule. Read the linked skill in full for any principle you apply.
 
-## Core
+In a handoff, a review, or a bug, name each principle that shaped a decision and the specific choice it changed. Cite only principles whose full rule you read this session.
 
-- **[smallest-change](references/smallest-change.md).** Solve the problem with the least new surface. Prefer deletion to addition, one source of truth to a decision repeated in several places, and no layer, flag, or abstraction the requirement does not need.
-- **[data-shape-first](references/data-shape-first.md).** Before writing logic, name the core types and data structures and trace how every caller reads them. Get the shape right and the code that uses it becomes obvious. Ask what concurrent actors share before they share it.
-- **[redesign-not-bolt-on](references/redesign-not-bolt-on.md).** When a new requirement lands in an existing design, ask what you would build if it had been a day-one requirement, then move toward that. Update every type, doc, and example it touches.
-- **[attack-the-premise](references/attack-the-premise.md).** When two fixes that rest on the same belief fail the same check, write the belief down and test it directly before a third fix.
-- **[subtract-first](references/subtract-first.md).** Remove dead code, redundant validators, and stale references before you build on top. Leave the area simpler than you found it.
-- **[reader-load](references/reader-load.md).** Count the hops between a question and its answer, and the hidden state a reader must hold. Inline one-caller wrappers and pass-through layers; prefer pure functions and local state.
-- **[end-state-first](references/end-state-first.md).** In a planned migration, converge on the target design. Don't keep temporary compatibility code alive to make every intermediate step smooth; declare where breakage is allowed and verify fully at the end.
-- **[experience-first](references/experience-first.md).** When implementation convenience fights the user's (or the next maintainer's) experience, pick the experience. Fewer, finished features beat more rough ones.
-- **[compare-designs](references/compare-designs.md).** For a decision with no precedent, build two or three competing sketches and compare them before committing (see the `prototype` and `architect` skills).
-- **[build-the-lever](references/build-the-lever.md).** For non-trivial work, write the script, codemod, generator, or check that does or proves it, so a reviewer reruns it instead of trusting you. Do one unit by hand first to learn the recipe.
+**Core**
 
-## Architecture
+- **[Laziness Protocol](../principle-laziness-protocol/SKILL.md).** Refactoring, sizing a diff, or tempted to add abstractions, layers, or signal threading. Bias to deletion and the smallest change that solves the problem.
+- **[Foundational Thinking](../principle-foundational-thinking/SKILL.md).** Before writing logic: core types and data structures, scaffold-vs-feature sequencing, what concurrent actors share.
+- **[Redesign from First Principles](../principle-redesign-from-first-principles/SKILL.md).** Integrating a new requirement into an existing design. Redesign as if it had been foundational from day one.
+- **[Attack the Premise](../principle-attack-the-premise/SKILL.md).** Two or more fixes that share one premise have failed the same gate. Write the premise down and test it directly before you write another fix that assumes it.
+- **[Subtract Before You Add](../principle-subtract-before-you-add/SKILL.md).** Sequencing an addition, refactor, or rewrite. Remove dead weight first, then build on the simpler base.
+- **[Minimize Reader Load](../principle-minimize-reader-load/SKILL.md).** Reviewing or shaping code that's hard to trace. Count layers and hidden state, collapse one-caller wrappers, shrink mutable scope.
+- **[Outcome-Oriented Execution](../principle-outcome-oriented-execution/SKILL.md).** Planned rewrites and migrations with explicit phase boundaries. Converge on the target architecture, don't preserve throwaway compatibility states.
+- **[Experience First](../principle-experience-first/SKILL.md).** Product, UX, or feature-scope tradeoffs. Choose user delight over implementation convenience.
+- **[Exhaust the Design Space](../principle-exhaust-the-design-space/SKILL.md).** A novel interaction or architectural decision with no precedent. Build 2-3 competing prototypes and compare before committing.
+- **[Build the Lever](../principle-build-the-lever/SKILL.md).** Any non-trivial work. Build the tool that does or proves it (codemod, script, generator), not by hand. The tool is the artifact a reviewer reruns.
 
-- **[model-the-domain](references/model-the-domain.md).** Encode the domain in a structure (state machine, typed model, table, registry, reducer) instead of booleans and branches spread across files. A new feature that adds one more `else if` is the sign you skipped it.
-- **[boundary-discipline](references/boundary-discipline.md).** Validate and parse at system boundaries (HTTP, CLI, config, queues, external APIs, database rows). Inside, trust the types. Keep business logic in pure functions and the framework shell thin.
-- **[type-discipline](references/type-discipline.md).** Make illegal states unrepresentable: distinct types for distinct IDs, parse untyped input into the domain model once, handle every variant exhaustively, derive types from the authoritative schema (migration, OpenAPI, proto) instead of hand-copying them.
-- **[idempotent-operations](references/idempotent-operations.md).** Every state change converges to the same end state however many times it runs or wherever the last run crashed. Derive the step from the current state; make leftovers (locks, temp files, claimed jobs) recognizable as stale.
-- **[migrate-then-delete](references/migrate-then-delete.md).** When a new internal API replaces an old one, move every caller and delete the old one in the same change. No compatibility shim without an external user who needs it.
-- **[separate-shared-state](references/separate-shared-state.md).** Before two actors write the same file, row, key, or branch, ask whether they need to. Give each its own target and merge at read time; serialize structurally (one writer, a lock, a queue) only when one shared object is a real invariant.
+**Architecture**
 
-## Verification
+- **[Model the Domain](../principle-model-the-domain/SKILL.md).** Writing stateful logic, or code that branches a lot or repeats a shape assumption across files. Encode the domain in a structure (state machine, typed model, table or registry, reducer, boundary, the right collection) instead of scattered conditionals.
+- **[Boundary Discipline](../principle-boundary-discipline/SKILL.md).** Wiring validation, error handling, or framework adapters. Guards at system boundaries, trust internal types, keep business logic pure.
+- **[Type System Discipline](../principle-type-system-discipline/SKILL.md).** Designing types or a signature in any typed language. Make illegal states unrepresentable, brand primitives, parse external data at boundaries.
+- **[Make Operations Idempotent](../principle-make-operations-idempotent/SKILL.md).** Designing commands, lifecycle steps, or loops that run amid crashes and retries. Converge to the same end state.
+- **[Migrate Callers Then Delete Legacy APIs](../principle-migrate-callers-then-delete-legacy-apis/SKILL.md).** Introducing a new internal API while old callers exist. Migrate and delete in one wave.
+- **[Separate Before Serializing Shared State](../principle-separate-before-serializing-shared-state/SKILL.md).** Concurrent actors might write the same file, branch, key, or object. Eliminate the sharing first.
 
-- **[prove-it-works](references/prove-it-works.md).** Check the real artifact: run the command, read the stored value, drive the UI, inspect the diff. "It compiles", a green build, or an agent's summary is not proof. When a check passes too easily, suspect the check.
-- **[fix-root-causes](references/fix-root-causes.md).** Trace a symptom to the first wrong decision and fix it there. A guard, retry, clamp, or swallowed error is a fix only when the state it handles is legitimate. Fix every instance of the pattern, not just the one that surfaced.
-- **[verifiable-units](references/verifiable-units.md).** Break multi-step work into small units that each end in a passing check; don't start the next unit on a red one. Order commits so the story proves itself (the failing test, then the fix).
-- **[test-behavior](references/test-behavior.md).** A test asserts what a caller, user, or other service can observe. Judge it with two imagined edits: break the behavior (the test must fail) and restructure the internals without changing behavior (the test must still pass). Rewrite or delete tests that fail either edit.
-- **[explain-the-number](references/explain-the-number.md).** Before you trust or report a measurement, name what limits it and rule out what else it could be measuring (errors, cached or skipped work, an untuned side, noise). See `benchmark-checklist`.
+**Verification**
 
-## Delegation
+- **[Prove It Works](../principle-prove-it-works/SKILL.md).** After a task, before declaring done. Verify against the real artifact, not a proxy or "it compiles".
+- **[Fix Root Causes](../principle-fix-root-causes/SKILL.md).** Debugging. Trace each symptom back to the first place the system went wrong and fix it there. A guard is a fix only when the state it handles is legitimate.
+- **[Sequence Work into Verifiable Units](../principle-sequence-verifiable-units/SKILL.md).** Multi-step work (sweeps, migrations, runs of similar edits) and how you stack commits and PRs. Break work into small units that each end in a check, verify each before the next, and order delivery so the sequence proves itself.
+- **[Test Behavior, Not Implementation](../principle-test-behavior-not-implementation/SKILL.md).** Writing, changing, or keeping a test. Assert what the code's users can observe, so the test fails when that behavior breaks and keeps passing when only the internals change.
+- **[Explain the Number](../principle-explain-the-number/SKILL.md).** Apply before you measure, and before you trust, report, or act on a number you measured (a speedup, a regression, a throughput, a latency, or an eval result). Find what limits it, and rule out that it measured something other than the work you think.
 
-- **[guard-the-context](references/guard-the-context.md).** Send bulk reading and fan-out to subagents; keep summaries, not raw dumps, in the coordinating thread. Cap scope per agent.
-- **[never-block-on-the-human](references/never-block-on-the-human.md).** On reversible work, decide, act, and report the decision (in the tracker decision log when the parent decides alone). Ask the user only for irreversible actions and product or preference calls no experiment can settle.
+**Delegation**
 
-## Meta
+- **[Guard the Context Window](../principle-guard-the-context-window/SKILL.md).** Context fills up: large outputs, long files, repeated reads, fan-out planning. Route bulk to subagents, keep summaries in the main thread.
+- **[Never Block on the Human](../principle-never-block-on-the-human/SKILL.md).** Tempted to ask "should I do X?" on reversible work. Proceed, present the result, let the human course-correct.
 
-- **[encode-lessons](references/encode-lessons.md).** When you write the same instruction a second time, make it a check instead: a tracker gate, a lint, a test, a hook, a script. Prose is the last resort, for judgment calls. See the `correct` skill.
+**Meta**
+
+- **[Encode Lessons in Structure](../principle-encode-lessons-in-structure/SKILL.md).** You catch yourself writing the same instruction a second time. Encode it as a lint, metadata flag, runtime check, or script instead of more text.

@@ -1,6 +1,6 @@
 """Supervision: agents that stopped making progress (`stuck`), and the program's decision log (`decision`).
 
-An agent is judged by its side effects (a claim, a record write, a commit on its branch), never by its status text.
+An agent is judged by its side effects (a claim, a record write, a commit or an uncommitted edit on its branch, a process in its worktree), never by its status text.
 Each role's stuck-after time comes from how long that role's past assignments ran, so a slow role is not flagged early.
 The decision log (implementation/decisions.jsonl) is append-only: one row per decision the parent made alone, and a
 `waiting` row for each call only the user can make, resolved later by a row that names it."""
@@ -64,6 +64,26 @@ def commit_time(root: Path, record: Record) -> str | None:
     return max(filter(None, stamps), default=None)
 
 
+def edit_time(root: Path, record: Record) -> str | None:
+    """The newest change to an uncommitted file in the record's worktree: an agent editing is progress, not a stall."""
+    tree = record.get("worktree")
+    if not tree or tree.get("removed_at"):
+        return None
+    newest = 0.0
+    for repo in tree["repos"]:
+        checkout = root / repo / tree["branch"]
+        try:
+            listed = workspace.git(checkout, "status", "--porcelain", "--no-renames").stdout.splitlines()
+        except Exception:  # noqa: BLE001 (a missing checkout just gives no signal)
+            continue
+        for line in listed:
+            try:
+                newest = max(newest, (checkout / line[3:].strip().strip('"')).stat().st_mtime)
+            except OSError:
+                continue
+    return datetime.fromtimestamp(newest, timezone.utc).isoformat() if newest else None
+
+
 def busy_time(root: Path, record: Record) -> str | None:
     """Now, when any process runs inside the record's worktree: a long test run is progress, not a stall."""
     tree = record.get("worktree")
@@ -93,12 +113,14 @@ def stuck(root: Path, role: str | None = None) -> Record:
     for record in (item for item in records if item.get("status") != "accepted"):
         commit = commit_time(root, record)
         busy = busy_time(root, record)
+        edited = edit_time(root, record)
         for lane in record.get("assignments", []):
             if lane.get("status") != "active" or (role and lane["role"] != role):
                 continue
             signals = {"assigned": lane.get("at"), "claimed": queues.claim_time(root, lane["id"]), "record write": record.get("updated_at")}
             if lane["role"] in WRITERS:
                 signals["commit"] = commit
+                signals["edit"] = edited
             signals["process"] = busy
             dated = [(name, stamp) for name, value in signals.items() if (stamp := parse(value)) is not None]
             name, last = max(dated, key=lambda item: item[1]) if dated else ("assigned", current)

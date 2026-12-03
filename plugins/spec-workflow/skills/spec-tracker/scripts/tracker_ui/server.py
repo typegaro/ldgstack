@@ -500,7 +500,6 @@ def build_specs(project: Project) -> dict[str, Any]:
     return project.cached("specs_view", build)
 
 
-REQUIREMENT_LINE = re.compile(r"\*\*(R\d+)\*\*")
 REQUIREMENT_BULLET = re.compile(r"^\s*[-*]\s+\*\*(R\d+)\*\*", re.M)
 BACKLOG_GROUPS = ("ready", "waiting", "planned", "deferred", "decisions")
 

@@ -1,6 +1,6 @@
-spec-workflow includes ideas, structure, and adapted wording from pstack
-(https://github.com/cursor/plugins/tree/main/pstack, mirrored at https://github.com/backnotprop/pstack),
-used under the MIT License:
+spec-workflow includes a fork of pstack (https://github.com/cursor/plugins/tree/main/pstack):
+the files listed in plugins/spec-workflow/pstack/pstack.json are copied from it, some with edits,
+and other files adapt its ideas and wording. Used under the MIT License:
 
 MIT License
 

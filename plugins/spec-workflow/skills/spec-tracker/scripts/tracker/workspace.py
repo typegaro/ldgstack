@@ -18,6 +18,9 @@ accepted code and `<repo>/<branch>` per spec. Shared by the tracker, the path-gu
 `light_fix` sets when a fixer may send a low-severity fix straight to retest (`handoff --to tester --light`).
 A slot class may be `{"auto": true, "min": 1, "max": 3, "memory": "4G", "cpus": 2}` (the cost of one run): it grants a
 slot only while free memory and CPU cover one more run after `capacity` (`reserve_memory` 2G, `reserve_cpus` 1, `warmup` 3m).
+`owner: true` runs every spec in owner mode (the spec-owner skill): no planner, and `Mode: owner` on every brief.
+`merge_train: true`: after a merge, open PRs that now conflict with main keep their review and test; only the spec at the head
+of the merge queue merges main and resolves the conflict, once. Use it when parallel specs edit shared registry files.
 `verify` is `parallel` (a writer's handoff to review starts the reviewer and the tester on the same patch) or `sequential`.
 
 Lane globs stay repo-relative (`be/internal/**`); in a worktree they select `be/<branch>/internal/**`."""
@@ -67,6 +70,12 @@ def load(root: Path) -> dict[str, Any] | None:
                   ci=ci_config(data.get("ci") or {}, repos), ci_timeout=seconds(data.get("ci_timeout", 1800), "ci_timeout"),
                   hooks=hook_config(data.get("hooks") or {}), registries=registry_config(data.get("registries") or []),
                   light_fix=light_fix_config(data.get("light_fix") or {}), verify=data.get("verify", "parallel"))
+    config["owner"] = data.get("owner", False)
+    if not isinstance(config["owner"], bool):
+        raise WorkspaceError(f'{CONFIG}: "owner" is true (owner mode: no planner, `Mode: owner` on every brief) or false')
+    config["merge_train"] = data.get("merge_train", False)
+    if not isinstance(config["merge_train"], bool):
+        raise WorkspaceError(f'{CONFIG}: "merge_train" is true (only the merge queue head resolves conflicts with main) or false')
     if config["verify"] not in ("parallel", "sequential"):
         raise WorkspaceError(f'{CONFIG}: "verify" is "parallel" (review and test at once, the default) or "sequential"')
     return config

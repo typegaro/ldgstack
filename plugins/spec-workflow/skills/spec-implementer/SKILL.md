@@ -9,7 +9,7 @@ The implementation may be discarded and restarted; the specification must remain
 
 ## Non-negotiable boundary
 
-- `specs/` is read-only. Never create, edit, move, or reformat them, and never run `spec.py new|archive|restore|unlock|relock|promote|adopt`. A hook enforces this for subagents. To propose spec text, write a body-only draft to `specs/.drafts/<name>.md` and report it to the parent; only the parent promotes it.
+- `specs/` is read-only. Never create, edit, move, or reformat them, and never run `spec.py new|archive|restore|unlock|relock|adopt`. A hook enforces this for subagents. To propose spec text, write a body-only draft to `specs/.drafts/<name>.md` and report it to the parent; only the parent promotes it.
 - Never weaken a requirement, silently diverge from it, or treat a risk as accepted because of MVP scope, deadlines, or difficulty.
 - If code and spec disagree, change the code. If the spec is contradictory, unsafe, incomplete, or impossible, stop the affected path and raise a blocker.
 
@@ -35,9 +35,9 @@ While a blocker is pending, continue only work that cannot prejudice the decisio
 
 ## 3. Implementation rules
 
-- Open your first message by restating the spec's goal and the smallest change you expect to meet it. Load `engineering-principles` and cite the ones that shaped a decision in your handoff; load `go-practices` or `typescript-practices` for the files you touch.
-- Name the data shape before writing logic (`data-shape-first`, `model-the-domain`): a state machine over scattered booleans, a table over a growing `if` chain, a typed model over repeated shape assumptions.
-- Write the smallest change that meets the requirement (`smallest-change`). Line count is never a goal on its own: the right amount of code is whatever the requirement and the conventions need.
+- Open your first message by restating the spec's goal and the smallest change you expect to meet it. Load `engineering-principles` and cite the ones that shaped a decision in your handoff; load `go-practices` or `typescript-best-practices` for the files you touch.
+- Name the data shape before writing logic (Foundational Thinking, Model the Domain): a state machine over scattered booleans, a table over a growing `if` chain, a typed model over repeated shape assumptions.
+- Write the smallest change that meets the requirement (Laziness Protocol). Line count is never a goal on its own: the right amount of code is whatever the requirement and the conventions need.
 - Follow the architecture and dependency rules in the project instructions and the existing code. Put behavior in the module that owns the concept. Keep domain logic out of transport and persistence code. No dumping-ground modules, no speculative abstractions, no circular dependencies.
 - Pass cancellation/context through boundaries. Preserve ownership, authorization, transaction, secret, lifecycle, retry, and concurrency invariants.
 - Never swallow errors. Every error is returned, handled, or logged with its context. Every timeout and limit is explicit and deliberate; don't inherit them from shared clients by accident.
@@ -54,7 +54,7 @@ While a blocker is pending, continue only work that cannot prejudice the decisio
 ## Executor mode (the brief carries a `Plan:`)
 
 - Follow the plan literally, batch by batch: its files, change shapes, tests, assertions, and commands. Don't redesign, reorder, or widen it.
-- Stop instead of improvising when a listed file or symbol is missing, a step contradicts the spec or another step, a needed file is outside Ownership (only without worktrees), or a test can't be written as specified: `tracker handoff <feature> --to parent --question "<what, where, options>"`. The parent answers (`tracker answer`) and the record comes back to you, or to the planner for a replan.
+- Stop instead of improvising when a listed file or symbol is missing, a step contradicts the spec or another step, a needed file is outside Ownership (only without worktrees), or a test can't be written as specified: `ask "<what, where, options>"`. The parent answers and the record comes back to you, or goes to the planner for a replan.
 - Run each batch's "Done when" checks before `done`; `done` marks the batch's requirements implemented with your summary.
 - Gaps you worked around anyway (a trivial missing import) go in your report so the planner learns.
 
@@ -69,7 +69,7 @@ While a blocker is pending, continue only work that cannot prejudice the decisio
 3. A check that applies but you could not run: `done --not-run "<check>: <why>"`. It doesn't block review or test handoffs, but it blocks acceptance until it runs or the user waives it. Use `not_applicable` (with the reason) only for a check that does not apply.
 4. Run the inspection CLI's `check all` (if it has none, record it as `not_applicable`). A violation is a bug to fix or report, never something to ignore.
 5. Run `spec-check`. Inspect the diff for unrelated edits, leaked secrets, generated-file drift, and boundary violations. Then clean it before review: `deslop` (narrating comments, speculative guards, dead code, duplicate helpers) and `no-comments` (a fresh comment reviewer), and rerun the focused tests.
-6. `done "<what you built>"`: after the last batch it commits, checks for conflicts with main, runs the fast CI tier, and starts review and test; a refusal keeps the work with you (fix what it names, then `done` again). Use `ask` when blocked by a question, `blocked` for a spec problem.
+6. `done "<what you built>"`: after the last batch it commits, checks for conflicts with main, runs the fast CI tier, and starts review and test; a refusal keeps the work with you (fix what it names, then `done` again). Use `ask` for a question, `blocked` for a spec problem.
 
 ## Planner role
 
@@ -81,7 +81,7 @@ When assigned as fixer:
 
 - Fix only the parent-assigned bug IDs and the regressions they need.
 - Reproduce each bug from its recorded steps before changing code. Use `tdd` when a cheap focused test path exists: the failing test first, then the fix. For a code-review finding with no runtime reproduction, first write a test that fails because of the defect.
-- Fix the root cause, not the place it surfaced (`fix-root-causes`); look for the same fault elsewhere in your lane and fix every instance. When two fixes resting on one belief fail, test the belief before a third (`attack-the-premise`).
+- Fix the root cause, not the place it surfaced (Fix Root Causes); look for the same fault elsewhere in your lane and fix every instance. When two fixes resting on one belief fail, test the belief before a third (Attack the Premise).
 - Add a regression test that fails without the fix. Record `fixed <BUG-ID> "<how>" --test "<that test>"`.
 - Never verify your own fix.
 - Run the relevant checks, then `done "<what you fixed>"`: it opens the PR, and the tracker chooses a full re-verify or (a small low-severity fix touching nothing sensitive) a light one straight to retest.

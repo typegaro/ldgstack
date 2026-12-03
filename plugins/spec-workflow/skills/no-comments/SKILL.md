@@ -1,20 +1,29 @@
 ---
 name: no-comments
-description: Have the comments in a diff reviewed by an agent that did not write them, then delete or rewrite the ones that don't explain a non-obvious why. Spawns the spec-workflow comment-reviewer subagent (read-only). Use before review handoff, or when asked to strip, audit, or "no-comments" a diff.
+description: "Spawn Comment Sicko, fix accepted findings, and offer encodings for claimed constraints."
 ---
 
 # No comments
 
-An author defends its own comments, so a fresh reader judges them.
+Spawn Comment Sicko. Act on accepted findings.
 
-1. Collect the comments the diff adds or changes (`git diff <base>...HEAD`, code files only).
-2. Spawn the `spec-workflow:comment-reviewer` subagent with the diff command and the list. It is read-only and returns one verdict per comment: `delete`, `rewrite: <text>`, `encode: <check>`, or `keep: <reason>`.
-3. Apply the verdicts:
-   - `delete`: remove it.
-   - `rewrite`: replace it with the shorter why.
-   - `encode`: the comment claims a rule (an invariant, an ordering, a format). Prefer making the code enforce it (a type, an assertion, a test) over writing it down; do it when it is cheap, otherwise keep the comment and say why in the handoff.
-   - `keep`: leave it.
-4. When a comment cites an outside rule you cannot check (a dependency's behavior, a platform limit, a protocol), keep it and mark it for the reviewer in the handoff instead of deleting it.
-5. Rerun the focused tests; comments are not behavior, but an `encode` change is.
+Defer to Comment Sicko's fresh perspective.
 
-What survives: license headers, doc comments on exported APIs, links that explain what code can't, and a non-obvious why (a workaround's reason, a security or ordering constraint).
+## Scope
+
+Use the caller's files or diff. Otherwise use the current diff against the base branch, default `main`, including the working tree.
+
+## Steps
+
+1. Spawn the `spec-workflow:comment-sicko` subagent. Pass the scope. Do not restate its rules.
+2. Inspect its report and diff. Reject application-code edits, scope escapes, exception-protected deletions, misstated `MUST KILL` reasons, and flags that treat kept intentional code as guilty. Reshape flags on our-code surprises stay actionable. Do not restore those comments. A keep survives only with proof it is about something we cannot change. Audit missed scoped lint and TypeScript suppressions. Correctness or safety suppressions stay actionable `MUST KILL`s. Restore deletions only with exact exceptions and scoped proof. Before accepting thin `IMPORTANT` or `do not remove` kills or keeps, trace their symbol or run `/why` on it. If a kill is ambiguous, do not restore. If a keep is refuted or still ambiguous, delete it. Revert and rerun one rejected report with the failure named. Reject a second, report it open, and fail `/no-comments`.
+3. Fix trivial accepted flags directly by deleting a dead path, dropping a parameter, or using the real API. If any fix needs a shape, run `/architect` once for the accepted set and surrounding code. Stop at the sketch. Architect shapes. Step 4 implements.
+4. Implement the smallest root-cause fix in scope. Remove every named workaround. If the root cause is out of scope, land the smallest in-scope fix and report the rest open. The **principle-fix-root-causes** and **principle-redesign-from-first-principles** skills guide intent only. Neither authorizes widening the fence nor fixing instances outside it. Never bolt on symptom guards.
+5. Constraint comments say `do not remove`, `do not change wording`, or `talk to X before changing`. Leave keeps about things we cannot change. Offer the cheapest in-scope type, runtime, test, or CI lint. Wait for interactive approval. Unattended and eval require caller pre-approval. If approved, encode then delete. Otherwise delete, report the constraint open, and sketch out-of-scope work.
+6. Report the deletion count, restored comments, reruns, architect sketch, fixes, encoding offers, encodings, unenforced constraints, and other open work.
+
+## In a spec run
+
+Writers run it before `pr open`, after `deslop`.
+
+Spec agents have no tool to spawn subagents. Then don't spawn: read `agents/comment-sicko.md` at this plugin's root, take its rules and keep list as your own for one pass over the scope, write its report (touched files, deletion count, `MUST KILL` flags, skips), and go on with step 2. Judge the report as if someone else wrote it. This is the no-comments run, not a skipped one: record it with `check add <feature> --name no-comments --method "Comment Sicko rules, inline" --result passed --evidence "<deletions, MUST KILL flags fixed or open>"` and never as `not_run` or a `done --not-run`.

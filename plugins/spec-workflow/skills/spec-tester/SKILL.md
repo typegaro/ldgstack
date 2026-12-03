@@ -5,7 +5,7 @@ description: Rules for independently testing an implemented specification by exe
 
 # Spec Tester
 
-Load `spec-tracker` for the CLI, gates, severity scale, and blocker report format, `test-toolkit` for the toolkit and tool gaps, and `verification-map` for how to reach and prove each feature. Start your report by restating the spec's goal in your own words.
+Load `spec-tracker` for the CLI, gates, severity scale, and blocker report format, `test-toolkit` for the toolkit and tool gaps, and the project's `verify-<app>` skill (made by `create-verification-skill`) for how to reach and prove each feature. Start your report by restating the spec's goal in your own words.
 
 **Parallel verify.** The reviewer may work on the same patch at the same time; don't wait for it or read its findings. Your verbs (`spec-tracker`) need nothing beyond your assignment.
 

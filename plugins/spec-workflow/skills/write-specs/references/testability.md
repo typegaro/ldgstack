@@ -1,4 +1,4 @@
-# Testability section (from 0.7.1)
+# Testability section
 
 A `feature` or `change` spec that adds or changes persisted or runtime state, a UI flow, or an external integration ends with `## Testability`. Its requirements are ordinary `- **R<n>** [ops]` bullets. They are built, reviewed, and tested with the feature in the same spec, not later through tool gaps. `spec validate` warns about a missing section, and makes it an error for specs created by 0.7.1 or later (`workflow:` in the frontmatter), or for every spec with `--strict-testability`.
 

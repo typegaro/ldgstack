@@ -1,14 +1,42 @@
 ---
 name: swarm
-description: Fan out N independent workers across slices (one per package, feature, route, or test lane) or as racing attempts, then aggregate one PASS/ISSUES/BLOCKED report. Use for coverage checks ("check every package"), verification lanes, parallel investigations, or "/swarm". For bake-offs that pick and graft a base, use arena instead.
+description: "Fan out N parallel workers, drain them, and return one report. Use for /swarm, 'swarm this', or parallel coverage, races, gauntlets, and exploration."
 ---
 
 # Swarm
 
-1. **Frame.** State the done predicate and the report the swarm returns. Choose the shape: partition into slices, race N identical briefs, or both. For a race, declare up front how you pick: first pass, rank all, or best-of.
-2. **Isolate.** Each worker that writes gets its own worktree or output path. Workers that verify name the exact commit (or tracker patch) and the method (sample count, order) in their brief and their result.
-3. **Fan out.** Spawn every worker in one message, in the background. Each brief stands alone: goal, scope, its slice or arm, how to verify, what to report. Results are `PASS`, `ISSUES` (every provable issue, with evidence), or `BLOCKED` (what blocked it).
-4. **Aggregate.** Drop a result that doesn't record the commit and method its brief named; respawn that worker once, then record a gap. A gap is not a pass. Coverage needs a result for every slice.
-5. **Report** once: a result table, one line per issue, gaps and dropouts, and the race rule if used. No raw worker dumps.
+## Start
 
-Respect the project's resource limits: a laptop with one test stack runs stack lanes one at a time (`tracker queue hold test --class stack --run ...`) and only cheap lanes in parallel.
+Open a todo list (`TodoWrite`) with one entry per phase before launching anything.
+
+1. Frame
+2. Fan out
+3. Aggregate
+4. Report
+
+## Phase A: Frame
+
+1. State the done predicate and the artifact or report the swarm must return.
+2. Choose the shape. Partition into slices, race N workers on identical briefs, or mix both. For a race or mixed shape, declare `first pass`, `rank all`, or `best-of` before spawning.
+3. Pick the worker model: `model: "opus"` with `effort: "high"` by default, the session model when the job is routine. For a model race, name each arm's model up front.
+4. Give each worker its own writable output when it writes. When workers verify or measure commits, each brief names the exact SHAs. A measurement brief also names the method (sample count, what one sample is, order). The worker records both in its result.
+
+## Phase B: Fan out
+
+Spawn all N workers in one message with `subagent_type: "general-purpose"` and the step 3 model, in the background. A worker that writes gets `isolation: "worktree"`; name the branch or commit it starts from in its brief.
+
+Every brief stands alone. Include the goal, scope, exact slice or race arm, how to verify, and what to report. Reports use `PASS`, `ISSUES`, or `BLOCKED` with evidence. A worker that can prove a defect reports `ISSUES` and lists every issue it can prove, not only the first.
+
+If a worker drops out, proceed with N-1 and note it.
+
+## Phase C: Aggregate
+
+Read the terminal results. Drop a result that does not record the SHAs and method its brief names, and respawn that worker once. After a second miss, record a gap. A gap does not count as a pass. For coverage, every required slice needs a result. For a race, apply the selection rule declared up front. Use first pass, rank all, or best-of. Do not paste raw worker dumps.
+
+## Phase D: Report
+
+Return one consolidated in-chat report with a result table, issue one-liners, gaps or dropouts, and the race rule when used.
+
+## In a spec run
+
+Respect the project's resource limits: when the machine has one test stack, run stack lanes one at a time (`tracker queue hold test --class stack --run ...`) and only cheap lanes in parallel. Workers that verify a spec name the tracker patch or commit they checked.

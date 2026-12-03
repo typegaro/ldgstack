@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+import os
+import time
 import unittest
 
 from test_prs import CI, HOOKS, PrCase
@@ -105,6 +107,14 @@ class SupervisionTest(PrCase):
         self.tracker("assign", FEATURE, "--role", "implementer", "--paths", "be/internal/**", "--parent-confirmed")
         rows = self.tracker("stuck")["result"]["active"]
         self.assertEqual([(row["role"], row["stuck"], row["stuck_after_seconds"]) for row in rows], [("implementer", False, 45 * 60)])
+
+    def test_an_uncommitted_edit_in_the_worktree_counts_as_progress(self) -> None:
+        self.implement_in_branch(FEATURE)
+        self.tracker("assign", FEATURE, "--role", "implementer", "--paths", "be/internal/**", "--parent-confirmed")
+        edited = self.root / "be" / BRANCH / "internal" / "b.go"
+        later = time.time() + 120
+        os.utime(edited, (later, later))
+        self.assertEqual([row["last_signal"] for row in self.tracker("stuck")["result"]["active"]], ["edit"])
 
     def test_decisions_and_calls_waiting_on_the_user(self) -> None:
         self.tracker("decision", "add", "--decision", "picked the faster parser", "--why", "same output", "--evidence", "bench.log")

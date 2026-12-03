@@ -19,13 +19,13 @@ const client = (parents) => ({ session: { get: async ({ path: { id } }) => ({ da
 
 test("skills and agents load from the shared plugin", () => {
   const skills = loadSkills()
-  const expected = fs.readdirSync(SKILLS).filter((name) => fs.existsSync(path.join(SKILLS, name, "SKILL.md")))
+  const expected = fs.readdirSync(SKILLS).filter((name) => fs.existsSync(path.join(SKILLS, name, "SKILL.md")) && !name.startsWith("principle-"))
   assert.deepEqual(skills.map((skill) => skill.id).sort(), expected.sort())
   assert.ok(skills.every((skill) => skill.description && !skill.content.startsWith("---")))
 
   const agents = Object.fromEntries(loadAgents().map(({ name, config }) => [name, config]))
   assert.equal(Object.keys(agents).length, 7)
-  assert.equal(agents["comment-reviewer"].permission.edit, "deny")
+  assert.equal(agents["comment-sicko"].permission.edit, "deny")
   assert.equal(agents["spec-tester"].permission.edit, "deny")
   assert.equal(agents["spec-reviewer"].permission.edit, "deny")
   assert.equal(agents["spec-planner"].permission.edit, "deny")

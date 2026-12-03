@@ -6,6 +6,7 @@ import argparse
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import threading
@@ -147,8 +148,10 @@ def build_parser() -> argparse.ArgumentParser:
     gap_list.add_argument("--open", action="store_true", help="only open gaps")
 
     kit = group(commands, "toolkit")
-    kit.add_parser("list", help="registered tools (stale = unverified since last change)").add_argument("--capability")
-    kit.add_parser("summary", help="one line per tool, for delegation prompts")
+    listed = kit.add_parser("list", help="registered tools (stale = unverified since last change)")
+    listed.add_argument("--capability")
+    listed.add_argument("--feature", help="the tools as this spec sees them (its own changes included)")
+    kit.add_parser("summary", help="one line per tool, for delegation prompts").add_argument("--feature")
     for name in ("add", "update"):
         tool = kit.add_parser(name, help=f"{name} a toolkit tool (toolsmith or implementer)")
         tool.add_argument("name")
@@ -161,13 +164,15 @@ def build_parser() -> argparse.ArgumentParser:
         tool.add_argument("--mode", choices=toolkit.MODES, required=required)
         tool.add_argument("--guard", help="mutating tools: how it refuses the dev database unless explicitly targeted")
         tool.add_argument("--description")
+        tool.add_argument("--feature", help=FEATURE_TOOLKIT)
     verify = kit.add_parser("verify", help="run smoke tests; fails if any fails")
     verify.add_argument("names", nargs="*")
     verify.add_argument("--timeout", type=int, default=toolkit.SMOKE_TIMEOUT)
-    verify.add_argument("--feature", help="worktree mode: run the smokes in this spec's checkouts (default: <repo>/main)")
+    verify.add_argument("--feature", help="worktree mode: run the smokes in this spec's checkouts (default: <repo>/main); the result is the spec's own")
     retire = kit.add_parser("remove", help="unregister a tool")
     retire.add_argument("name")
     retire.add_argument("--reason", required=True)
+    retire.add_argument("--feature", help=FEATURE_TOOLKIT)
 
     handoff = command(commands, "handoff", confirmed=True)
     handoff.add_argument("--to", choices=ROLES, required=True)
@@ -222,8 +227,8 @@ def build_parser() -> argparse.ArgumentParser:
                        "automatic when an agent already claimed it")
 
     gate_parser = commands.add_parser("gate", help="gate <feature> ready-test|acceptance")
-    gate_parser.add_argument("first", metavar="feature")
-    gate_parser.add_argument("second", metavar="gate")
+    gate_parser.add_argument("feature")
+    gate_parser.add_argument("gate", choices=GATES)
     overlap = commands.add_parser("overlap", help="changed files shared by active records")
     overlap.add_argument("--plans", action="store_true", help="compare planned ownership globs and active lanes instead of changed files")
     overlap.add_argument("--depth", type=int, default=0, help="compare the first N path components (0: whole paths)")
@@ -449,16 +454,16 @@ def attest(record: Record, item: Record, action: str, check_name: str) -> None:
     item.setdefault("parent_attested", {})[action] = {"check": check_name, "check_role": latest["role"], "check_at": latest["at"], "at": now()}
 
 
-def testability_tools(root: Path, item: Record, evidence: str) -> list[Record]:
+def testability_tools(root: Path, item: Record, evidence: str, record: Record | None = None) -> list[Record]:
     """A `## Testability` requirement is a reusable tool: the evidence names the registered toolkit tool (or the inspect tool)
     whose smoke passed, its smoke check, and its `--help`. One-off scripts and test procedures are not registered tools."""
-    tools = toolkit.load(root)["tools"]
+    tools = toolkit.effective(root, record)["tools"]
     named = [tool for tool in tools if re.search(rf"(?<![\w.-]){re.escape(tool['name'])}(?![\w-])", evidence)]
     example = (f'--evidence "tool <name> (`<invocation>`); --help documents it; smoke: toolkit verify <name> passed"; registered: '
                f"{', '.join(tool['name'] for tool in tools) or 'none'}")
     if not named:
         raise TrackerError(f"{item['id']} ({item['spec_ref']}) is a Testability requirement: the evidence must name the toolkit tool or "
-                           f"inspect tool it added or changed and its smoke check; one-off scripts and test procedures don't count. Register it (`toolkit add|update`), run `toolkit verify <name> --feature <feature>`, then {example}")
+                           f"inspect tool it added or changed and its smoke check; one-off scripts and test procedures don't count. Register it (`toolkit add|update ... --feature <feature>`), run `toolkit verify <name> --feature <feature>`, then {example}")
     stale = [tool["name"] for tool in named if toolkit.stale(tool)]
     if stale:
         raise TrackerError(f"{item['id']}: no passing smoke run since the last change of {', '.join(stale)}; run `toolkit verify {' '.join(stale)} --feature <this spec's feature>` first (--feature runs the smoke against the spec's worktree, not dev)")
@@ -491,7 +496,7 @@ def requirement(root: Path, args: argparse.Namespace) -> Any:
             attest(record, item, args.action, args.evidence_from)
         if args.action == "implemented":
             if item.get("testability"):
-                item["testability_tools"] = testability_tools(root, item, args.evidence)
+                item["testability_tools"] = testability_tools(root, item, args.evidence, record)
             if item.get("implemented") and any(entry.get("role") == "reviewer" for entry in latest_checks(record)):
                 bump_generation(record, f"{item['id']} re-implemented")
             item.update(implemented=True, implementation_evidence=args.evidence, implemented_at=now(),
@@ -674,7 +679,9 @@ def check(root: Path, args: argparse.Namespace) -> Record:
         role = acting_role(record, args)
         owner = next((item.get("role") for item in reversed(record["checks"])
                       if item["name"] == args.name and item.get("role") in {"reviewer", "tester"}), None)
-        if owner is not None and role != owner:
+        last = next((item for item in reversed(record["checks"]) if item["name"] == args.name), None)
+        if owner is not None and role != owner and not (last is not None and last["result"] == "not_run"):
+            # A not_run is no verdict: whoever runs the check may record it. Only a verifier's pass or fail stays theirs.
             raise TrackerError(f"the {owner}'s check {args.name} may only be re-recorded by the {owner}; route it back: "
                                f"`tracker handoff {record['feature']} --to {owner} --completed \"...\" --remaining \"re-record {args.name}\"`")
         if record["current_role"] == "parent":
@@ -757,6 +764,8 @@ def bug(root: Path, args: argparse.Namespace) -> Record:
             item.update(status="closed_not_a_bug", retest=args.reason, user_decision=args.user_decision)
             if item.get("restore"):
                 result["restored"] = restore_flake(root, record, item)
+        if args.action in ("follow-up", "close") and record["current_role"] == "parent" and record["status"] == "bugs_found":
+            record["status"] = parent_status(root, record)
 
     result: Record = {}
 
@@ -854,7 +863,7 @@ def tool_gap(root: Path, args: argparse.Namespace) -> Any:
         item = find_item(record, "tool_gaps", gap_id)
         if item["status"] != "open":
             raise TrackerError(f"tool gap is already {item['status']}: {gap_id}")
-        tool = toolkit.find(toolkit.load(root), args.tool)
+        tool = toolkit.find(toolkit.effective(root, record), args.tool)
         if not toolkit.provides(tool, item["capability"]):
             raise TrackerError(f"{args.tool} does not provide {item['capability']}; add the capability with toolkit update")
         if toolkit.stale(tool):
@@ -877,20 +886,30 @@ def tool_gap(root: Path, args: argparse.Namespace) -> Any:
 
 
 def toolkit_command(root: Path, args: argparse.Namespace) -> Any:
+    feature = getattr(args, "feature", None)
     if args.action == "list":
-        return toolkit.listing(root, toolkit.capability(args.capability) if args.capability else None)
+        return toolkit.listing(root, toolkit.capability(args.capability) if args.capability else None, load(root, feature) if feature else None)
     if args.action == "summary":
-        return toolkit.summary(root)
-    if args.action == "add":
-        return toolkit.add(root, args, now())
-    if args.action == "update":
-        return toolkit.update(root, args, now())
-    if args.action == "remove":
-        return toolkit.remove(root, args)
-    tree = load(root, args.feature).get("worktree") if args.feature else None
-    if args.feature and not tree:
-        raise TrackerError(f"{args.feature} has no worktree; drop --feature to verify on main")
-    result = toolkit.verify(root, args.names, args.timeout, now(), tree["branch"] if tree else None)
+        return toolkit.summary(root, None, load(root, feature) if feature else None)
+    if args.action in ("add", "update", "remove"):
+        if not feature:
+            return {"add": toolkit.add, "update": toolkit.update}[args.action](root, args, now()) if args.action != "remove" else toolkit.remove(root, args)
+        found: list[Any] = []
+        change = {"add": lambda record: found.append(toolkit.add(root, args, now(), record)),
+                  "update": lambda record: found.append(toolkit.update(root, args, now(), record)),
+                  "remove": lambda record: found.append(toolkit.remove(root, args, record))}[args.action]
+        edit(root, feature, set(ROLES), change)
+        return {**found[0], "feature": feature, "shared_at": "archive"}
+    tree = load(root, feature).get("worktree") if feature else None
+    if feature and not tree:
+        raise TrackerError(f"{feature} has no worktree; drop --feature to verify on main")
+    if feature:
+        found = []
+        edit(root, feature, set(ROLES), lambda record: found.append(
+            toolkit.verify(root, args.names, args.timeout, now(), tree["branch"], record)))
+        result = found[0]
+    else:
+        result = toolkit.verify(root, args.names, args.timeout, now(), None)
     if result["failed"]:
         tails = "; ".join(f"{item['name']}: {item.get('output_tail', '')}" for item in result["results"] if not item["passed"])
         raise TrackerError(f"toolkit smoke failed: {tails}")
@@ -1155,18 +1174,9 @@ def plan_command(root: Path, args: argparse.Namespace) -> Any:
     return {**edit(root, args.feature, set(ROLES), change), **result}
 
 
-def gate_arguments(args: argparse.Namespace) -> tuple[str, str]:
-    if args.second in GATES:
-        return args.first, args.second
-    if args.first in GATES:
-        print("warning: `gate <gate> <feature>` is deprecated; use `gate <feature> <gate>`", file=sys.stderr)
-        return args.second, args.first
-    raise TrackerError(f"gate must be one of {', '.join(GATES)}")
-
-
 def gate(root: Path, args: argparse.Namespace) -> Record:
-    feature, name = gate_arguments(args)
-    record = load(root, feature)
+    name = args.gate
+    record = load(root, args.feature)
     errors = gate_errors(root, record, name)
     if errors:
         raise TrackerError(f"{name} gate failed: " + "; ".join(errors))
@@ -1280,6 +1290,7 @@ def archive(root: Path, args: argparse.Namespace) -> Record:
         except workspace.WorkspaceError as error:
             raise TrackerError(str(error)) from error
         tree["removed_at"] = now()
+    shared = toolkit.merge_changes(root, record)
     record.update(status="accepted", current_role="parent")
     if record.get("pr") and record["pr"].get("state") == "open":
         record["pr"].update(state="merged", merged_at=record["pr"].get("merged_at") or now())
@@ -1289,7 +1300,8 @@ def archive(root: Path, args: argparse.Namespace) -> Record:
     touch(record)
     save(root, record, archived=True)
     remove(root, record["feature"])
-    return {"feature": record["feature"], "archived": True, **({"removed_worktrees": removed} if removed else {})}
+    return {"feature": record["feature"], "archived": True, **({"removed_worktrees": removed} if removed else {}),
+            **({"toolkit_shared": shared} if shared else {})}
 
 
 def abandon(root: Path, args: argparse.Namespace) -> Record:
@@ -1830,15 +1842,41 @@ def open_records(root: Path) -> list[Record]:
             and record.get("worktree") and not record["worktree"].get("removed_at")]
 
 
+def writer_conflicts(root: Path, config: Record, record: Record) -> list[str]:
+    tree = record["worktree"]
+    return [f"{repo}/{name}" for repo in tree["repos"] for name in workspace.conflicts(root / repo / config["main"], tree["branch"])]
+
+
+def recheck_writers(root: Path, config: Record) -> None:
+    """Specs still with their writer (no PR yet): mark the ones main now conflicts with, so `next` tells the writer to
+    merge main in the round it is already in, instead of finding out at handoff or in verify."""
+    for record in load_all(root):
+        tree = record.get("worktree")
+        if record["current_role"] not in ("implementer", "fixer") or not tree or tree.get("removed_at") or (record.get("pr") or {}).get("state") == "open":
+            continue
+        files = writer_conflicts(root, config, record)
+        if files or record.get("main_conflict"):
+            if files:
+                record["main_conflict"] = {"files": files, "at": now()}
+            else:
+                record.pop("main_conflict", None)
+            save(root, record)
+
+
 def recheck(root: Path, config: Record) -> list[Record]:
     """Re-check every open PR against current main (merge-tree, numbered files, `hooks.pr_check`); store the result on each
-    record and return the PRs that now conflict, so they go back to a writer before review or test."""
+    record and return the PRs that now conflict, so they go back to a writer before review or test. With `merge_train`
+    a conflict alone doesn't block: review and test go on, and the merge queue head merges main (a conflict there returns it)."""
+    recheck_writers(root, config)
     records = open_records(root)
     report = ci.check_branches(root, config, records)
     flagged = []
     for record in records:
         found = report[record["feature"]]
         blocking = ci.blocking(found)
+        if config.get("merge_train"):
+            # Merge train: a conflict with main is resolved once, when the spec reaches the merge queue head, not after every merge.
+            blocking = [item for item in blocking if item not in {f"{repo}/{name}" for repo, files in found["conflicts"].items() for name in files}]
         pr = record["pr"]
         pr.update(conflicts=found["conflicts"], findings=found["findings"], checked_at=now(), checked_main=found["main_shas"], blocking=blocking)
         pr["repos"] = {repo: ci.stats(root, config, repo, record["worktree"]["branch"]) for repo in record["worktree"]["repos"]}
@@ -2077,29 +2115,38 @@ def queue_hold(root: Path, config: Record, args: argparse.Namespace) -> Record:
     load(root, args.feature)
     limit = wait_time(args.timeout)
     deadline = None if limit is None else time.monotonic() + limit
-    hold = {"feature": args.feature, "class": queue_class, "pid": os.getpid(), "command": args.run}
+    shown = args.run if isinstance(args.run, str) else shlex.join(args.run)
+    hold = {"feature": args.feature, "class": queue_class, "pid": os.getpid(), "command": shown}
     while True:
         with project_lock(root):
             state = queues.sync(root, config)
+            own = [item for item in state["queues"][args.queue]["items"]
+                   if item["feature"] == args.feature and item["class"] == queue_class and item["state"] in queues.TAKEN]
+            if own:
+                hold = {}  # the spec's own tester already holds a slot of this class: run in it
+                break
             if queues.free(state, config, args.queue, queue_class):
                 state["queues"][args.queue].setdefault("holds", []).append({**hold, "since": now()})
                 queues.save(root, state)
                 break
         if deadline is not None and time.monotonic() >= deadline:
-            raise TrackerError(f"timed out after {args.timeout} waiting for a {args.queue} {queue_class} slot")
+            raise TrackerError(f"timed out after {args.timeout} waiting for a {args.queue} {queue_class} slot; "
+                               f"`tracker queue status` shows who holds them. Keep working and retry later")
         time.sleep(WAIT_POLL)
     started = time.monotonic()
     try:
-        code = subprocess.run(args.run, shell=True, stdout=sys.stderr, check=False).returncode
+        code = subprocess.run(args.run, shell=isinstance(args.run, str), stdout=sys.stderr, check=False).returncode
     finally:
-        with project_lock(root):
-            state = queues.load(root)
-            state["queues"][args.queue]["holds"] = [item for item in state["queues"][args.queue].get("holds", []) if item["pid"] != hold["pid"]]
-            queues.save(root, state)
-            queues.sync(root, config)
+        if hold:
+            with project_lock(root):
+                state = queues.load(root)
+                state["queues"][args.queue]["holds"] = [item for item in state["queues"][args.queue].get("holds", []) if item["pid"] != hold["pid"]]
+                queues.save(root, state)
+                queues.sync(root, config)
     if code:
-        raise TrackerError(f"`{args.run}` exited {code} (the {args.queue} {queue_class} slot is free again)")
-    return {"queue": args.queue, "class": queue_class, "command": args.run, "exit": 0, "seconds": round(time.monotonic() - started, 1)}
+        raise TrackerError(f"`{shown}` exited {code} (the {args.queue} {queue_class} slot is free again)")
+    return {"queue": args.queue, "class": queue_class, "command": shown, "exit": 0, "seconds": round(time.monotonic() - started, 1),
+            **({} if hold else {"slot": "the spec's own"})}
 
 
 def queue_command(root: Path, args: argparse.Namespace) -> Any:
@@ -2142,6 +2189,8 @@ def queue_add(root: Path, config: Record, args: argparse.Namespace) -> Record:
         raise TrackerError(f"unknown {args.queue} class {args.slot_class}; {workspace.CONFIG} slots: {', '.join(slots)}")
     if args.queue == "merge":
         require_role(record, {"parent"})
+        if record.get("merge_hold"):
+            edit(root, record["feature"], set(ROLES), lambda item: item.pop("merge_hold", None))
         _, tree = spec_tree(root, record)
         errors = gate_errors(root, record, "acceptance")
         if errors:
@@ -2175,6 +2224,26 @@ def merge_outcome(root: Path, config: Record, feature: str, result: str, detail:
     queues.sync(root, config)
 
 
+def changed_files(root: Path, config: Record, record: Record) -> set[str]:
+    tree = record["worktree"]
+    return {f"{repo}/{name}" for repo in tree["repos"]
+            for name in workspace.git(root / repo / config["main"], "diff", "--name-only", f"{config['main']}...{tree['branch']}").stdout.split()}
+
+
+def train_wait(root: Path, config: Record, record: Record) -> Record | None:
+    """Merge train: a spec the queue sent back for a conflict keeps its turn. A later spec that touches the same files
+    waits for it, so its fix isn't undone by a new conflict; one that touches other files merges."""
+    mine = None
+    for other in load_all(root):
+        if not other.get("merge_hold") or other["feature"] == record["feature"] or not other.get("worktree"):
+            continue
+        mine = changed_files(root, config, record) if mine is None else mine
+        shared = sorted(mine & changed_files(root, config, other))
+        if shared:
+            return {"behind": other["feature"], "files": shared}
+    return None
+
+
 def merge_run(root: Path, config: Record, args: argparse.Namespace) -> Record:
     """One merge-queue item: merge main into the spec branch (a conflict returns it to the fixer), the fast tier and
     `hooks.pre_merge` on the merged tree (a failure returns it too), then fast-forward main, archive, re-check open PRs,
@@ -2198,8 +2267,14 @@ def merge_run(root: Path, config: Record, args: argparse.Namespace) -> Record:
         if errors:
             merge_outcome(root, config, feature, "blocked", {"errors": errors})
             raise TrackerError(f"{feature} left the merge queue, its acceptance gate fails: " + "; ".join(errors))
+        behind = train_wait(root, config, record) if config.get("merge_train") else None
+        if behind:
+            return {"feature": feature, "result": "waiting", **behind,
+                    "next": f"{feature} keeps its place; `tracker merge` again once {behind['behind']} is back in the merge queue"}
         clashes = [f"{repo}/{name}" for repo in tree["repos"] for name in workspace.conflicts(root / repo / config["main"], branch)]
         if clashes:
+            if config.get("merge_train"):
+                edit(root, feature, set(ROLES), lambda item: item.update(merge_hold=now()))
             returned = return_to_fixer(root, feature, f"merge conflict with main in {', '.join(clashes)}",
                                        f"git merge-tree against main conflicts in {', '.join(clashes)}; merge main into the branch and resolve",
                                        rereview=True)
@@ -2358,6 +2433,13 @@ def pr_ready(root: Path, record: Record) -> bool:
 
 def agent_done(root: Path, record: Record, lane: Record, args: argparse.Namespace) -> Any:
     feature, role, summary_ = record["feature"], lane["role"], args.summary
+    for entry in args.passed or []:
+        name, _, evidence = entry.partition(":")
+        if not evidence.strip():
+            raise TrackerError(f"--passed needs the evidence after the colon: \"{name.strip()}: <command and what it showed>\"")
+        with project_lock(root):
+            check(root, namespace(feature=feature, action="add", name=name.strip(), method="ran", result="passed",
+                                  evidence=evidence.strip(), as_role=as_role(record, lane)))
     for entry in args.not_run or []:
         name, _, why = entry.partition(":")
         with project_lock(root):
@@ -2417,9 +2499,11 @@ def agent_command(root: Path, args: argparse.Namespace) -> Any:
     if args.verb == "stack":
         config = workspace_config(root)
         assert config is not None
-        command_line = " ".join(args.run).removeprefix("-- ").strip()
+        words = args.run[1:] if args.run[:1] == ["--"] else args.run
+        if not words:
+            raise TrackerError("stack needs a command: `stack -- <command> [args]`, or one quoted shell string")
         return queue_hold(root, config, namespace(queue="test", feature=feature, slot_class=None if "stack" not in config["slots"]["test"] else "stack",
-                                                  run=command_line, timeout=None))
+                                                  run=words[0] if len(words) == 1 else words, timeout=STACK_WAIT))
     with project_lock(root):
         if args.verb == "bug":
             proof = {"ran": not (args.unproven or args.preexisting), "unproven": args.unproven, "preexisting": args.preexisting}
@@ -2458,6 +2542,8 @@ def build_agent_parser() -> argparse.ArgumentParser:
     done = verbs.add_parser("done", help="your round is finished: records it and hands the spec on (writers: commit, fast CI, review)")
     done.add_argument("summary", help="what you did, in a sentence or two (reviewer: areas reviewed; tester: what you ran)")
     done.add_argument("--not-run", action="append", metavar="CHECK: WHY", help="a check that applies but could not run")
+    done.add_argument("--passed", action="append", metavar="CHECK: EVIDENCE",
+                      help="a check now run and passing (re-records one marked not_run earlier, under the same name)")
     found = verbs.add_parser("bug", help="file a bug you reproduced")
     found.add_argument("title")
     found.add_argument("--repro", required=True, help="the exact command or steps that show it")
@@ -2506,6 +2592,12 @@ AGENT_TYPES = {"planner": "spec-workflow:spec-planner", "implementer": "spec-wor
                "reviewer": "spec-workflow:spec-reviewer", "tester": "spec-workflow:spec-tester", "toolsmith": "spec-workflow:spec-toolsmith"}
 
 
+STACK_WAIT = "30m"
+OWNER_ROLES = ("implementer", "fixer", "reviewer", "tester")
+FEATURE_TOOLKIT = ("the spec whose branch makes this change: it stays the spec's own (other specs keep the shared tool) until the spec "
+                   "is archived, then it joins implementation/toolkit.json")
+
+
 def launch(root: Path, feature: str, role: str, why: str, fresh: bool = False, batch: int | None = None) -> Record:
     text = brief(root, namespace(feature=feature, role=role, batch=str(batch) if batch else None, final_batch=False, fresh=fresh, parent_confirmed=True))
 
@@ -2515,6 +2607,9 @@ def launch(root: Path, feature: str, role: str, why: str, fresh: bool = False, b
             lane["issued_at"] = now()
 
     edit(root, feature, set(ROLES), mark)
+    config = workspace_config(root)
+    if config and config.get("owner") and role in OWNER_ROLES:
+        text += "\n\nMode: owner"
     return {"do": "launch", "feature": feature, "role": role, "agent": AGENT_TYPES[role], "why": why, "brief": text}
 
 
@@ -2532,6 +2627,17 @@ def next_batch_number(root: Record, record: Record) -> int | None:
 def advance(root: Path, config: Record, record: Record, actions: list[Record], writers: list[str]) -> None:
     """One record, as far as the tracker can take it; actions collects what needs the orchestrator."""
     feature, status, role = record["feature"], record["status"], record["current_role"]
+    if record.get("main_conflict"):
+        files = writer_conflicts(root, config, record) if role in ("implementer", "fixer") else []
+        if files:
+            branch, main = record["worktree"]["branch"], config["main"]
+            merges = "; ".join(f"git -C {repo}/{branch} merge {main}" for repo in record["worktree"]["repos"])
+            actions.append({"do": "tell", "feature": feature, "role": role, "files": files,
+                            "message": f"main moved and now conflicts with your branch in {', '.join(files)}. Merge it now and resolve, "
+                                       f"keeping both sides' intent: {merges}. Rerun your focused tests, then go on."})
+        else:
+            edit(root, feature, set(ROLES), lambda item: item.pop("main_conflict", None))
+            record = load(root, feature)
     if pending_steps(record, root):
         actions.append({"do": "parent", "feature": feature, "why": "the spec changed", "commands": pending_steps(record, root)})
         return
@@ -2548,7 +2654,7 @@ def advance(root: Path, config: Record, record: Record, actions: list[Record], w
         import_requirements(root, namespace(feature=feature, action="import", include_amended=False, exclude_amended=False))
         record = load(root, feature)
     implemented = any(item["implemented"] for item in record["requirements"])
-    if role == "parent" and status in ("new", "awaiting_parent") and not implemented and not plans.latest(record) and plans.needs_plan(record):
+    if role == "parent" and status in ("new", "awaiting_parent") and not implemented and not plans.latest(record) and plans.needs_plan(record) and not config.get("owner"):
         handoff(root, namespace(feature=feature, to="planner", completed="requirements imported", remaining="plan it"))
         actions.append(launch(root, feature, "planner", "plan the spec"))
         return
@@ -2563,13 +2669,16 @@ def advance(root: Path, config: Record, record: Record, actions: list[Record], w
         if not record.get("worktree"):
             worktree(root, namespace(action="create", feature=feature, repos=None, base=None, parent_confirmed=True))
         handoff(root, namespace(feature=feature, to="implementer", completed="ready to build", remaining="executor batches",
-                                parent_confirmed=True, reason="small spec: no plan needed"))
+                                parent_confirmed=True, reason="owner mode: the owner plans" if config.get("owner") else "small spec: no plan needed"))
         record, role = load(root, feature), "implementer"
     if role == "implementer":
         if any(item["status"] == "active" and item["role"] == "implementer" for item in record.get("assignments", [])):
             if not issued(root, record, "implementer"):
                 actions.append(launch(root, feature, "implementer", "build the next batch"))
             return
+        if not record.get("worktree"):
+            worktree(root, namespace(action="create", feature=feature, repos=None, base=None, parent_confirmed=True))
+            record = load(root, feature)
         number = next_batch_number(root, record)
         if plans.latest(record) and number is None:
             actions.append({"do": "wait", "feature": feature, "why": "the remaining batches require specs that aren't accepted yet"})
@@ -2620,6 +2729,11 @@ def advance(root: Path, config: Record, record: Record, actions: list[Record], w
     if status == "ready_for_acceptance" and role == "parent":
         if queues.find(state, "merge", feature) is None:
             queue_add(root, config, namespace(queue="merge", feature=feature, slot_class=None, priority=0, parent_confirmed=True))
+        behind = train_wait(root, config, record) if config.get("merge_train") else None
+        if behind:
+            actions.append({"do": "wait", "feature": feature, "why": f"merge train: waits for {behind['behind']}, sent back for a conflict "
+                                                                      f"in files this spec also changes ({', '.join(behind['files'][:3])})"})
+            return
         actions.append({"do": "merge", "feature": feature, "command": "tracker merge", "why": "accepted: merge it (run as a background command)"})
 
 

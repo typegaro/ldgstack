@@ -1,11 +1,11 @@
 ---
 name: ldgstack
-description: ldgstack spec-workflow v0.17.0 - the plugin version this session loaded. Check it against the latest ldgstack before a spec run, after a plugin change, or when asked "are we on the latest ldgstack", and update when behind.
+description: ldgstack spec-workflow v0.20.0 - the plugin version this session loaded. Check it against the latest ldgstack before a spec run, after a plugin change, or when asked "are we on the latest ldgstack", and update when behind.
 ---
 
 # ldgstack version
 
-This session loaded **spec-workflow v0.17.0**. The version in the skill listing is fixed when the session starts or reloads plugins; this file on disk may be newer.
+This session loaded **spec-workflow v0.20.0**. The version in the skill listing is fixed when the session starts or reloads plugins; this file on disk may be newer.
 
 ## Check
 

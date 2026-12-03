@@ -18,6 +18,8 @@ spec unlock <id> --reason R --user-decision U --parent-confirmed
 spec relock <id> --parent-confirmed
 spec defer <id> --reason R --parent-confirmed   # undefer <id> --parent-confirmed
 spec edit <id> --from specs/.drafts/F.md --reason "..." [--user-decision "..."] [--conflict REFS] --parent-confirmed
+spec link <id> [--depends-on IDS] [--amends IDS] [--supersedes IDS] [--references IDS] --reason "..." [--user-decision "..."] --parent-confirmed
+spec unlink <id> [--depends-on IDS] [--amends IDS] [--supersedes IDS] [--references IDS] --reason "..." [--user-decision "..."] --parent-confirmed
 spec adopt --parent-confirmed [--dry-run] [--assign <stem>=<kind> ...] [--baseline <stem> ...]
 ```
 
@@ -29,7 +31,7 @@ spec adopt --parent-confirmed [--dry-run] [--assign <stem>=<kind> ...] [--baseli
 
 `later` lists the open `- **L<n>**` (defined later) items and `risks` the open `- **A<n>**` (accepted risk) items across specs: `ref` (`1:L2`), title (before the colon), detail, spec, spec status, line. An item is resolved once any newer spec has a line `Resolves 1:L2` (several refs per line are fine); `--all` adds resolved items (with `resolved_by`) and items of superseded specs. Code fences are skipped. `status` counts the open ones. `validate` fails on a duplicate item id in a spec, or a `Resolves` that names a missing item or a spec that isn't older.
 
-`new`, `edit`, `archive`, `restore`, `unlock`, `relock`, `defer`, `undefer`, `promote`, and `adopt` are parent-only; the hook denies them to subagents.
+`new`, `edit`, `link`, `unlink`, `archive`, `restore`, `unlock`, `relock`, `defer`, `undefer`, and `adopt` are parent-only; the hook denies them to subagents.
 
 ## Files
 
@@ -55,11 +57,11 @@ references: [0, 2]
 
 ## Drafts
 
-`specs/.drafts/` holds body-only Markdown proposals (no frontmatter). Anyone, subagents included, may write there; the catalog ignores it. The parent applies a draft with `new ... --from <draft>` (new spec) or `edit <id> --from <draft> --reason "..."` (replace the body of a spec that is not accepted, or unlocked; `promote` is a deprecated alias). Both delete the draft. Nobody edits spec files directly (the hook denies it). `edit` logs reason and user decision in `log <id>`, and requires `--user-decision` for an in-progress or unlocked spec and with `--conflict`. Afterwards the record's `status` lists `spec-sync` and `requirement import` as pending.
+`specs/.drafts/` holds body-only Markdown proposals (no frontmatter). Anyone, subagents included, may write there; the catalog ignores it. The parent applies a draft with `new ... --from <draft>` (new spec) or `edit <id> --from <draft> --reason "..."` (replace the body of a spec that is not accepted, or unlocked). Both delete the draft. Nobody edits spec files directly (the hook denies it). `edit` logs reason and user decision in `log <id>`, and requires `--user-decision` for an in-progress or unlocked spec and with `--conflict`. Afterwards the record's `status` lists `spec-sync` and `requirement import` as pending.
 
 ## Relations
 
-Links point only to lower ids and live only in the newer spec. Reverse links are computed.
+Links point only to lower ids and live only in the newer spec. Reverse links are computed. Set them with `new`, and change them later with `link` (adds targets) and `unlink` (removes them). Both follow `edit`'s rules: not on an accepted spec unless it is unlocked, `--user-decision` for an in-progress or unlocked spec, logged in `log <id>` with the relations before and after, and an in-progress record then needs `spec-sync`. A spec cannot both amend and supersede the same target.
 
 - `depends_on`: the target must be accepted first; `ready` and `archive` enforce it.
 - `amends`: changes part of the target; the rest of the target stays in force. `ready` also waits for the target to be accepted.

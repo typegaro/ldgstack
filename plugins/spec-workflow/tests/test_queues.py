@@ -95,6 +95,13 @@ class SlotTest(QueueCase):
         self.finish_test(FEATURE)
         self.assertEqual([item["feature"] for item in self.queue("test")["holders"]], [THIRD])
 
+    def test_a_tester_runs_the_stack_in_its_own_slot(self) -> None:
+        self.to_tester(FEATURE)
+        lane = self.claim(FEATURE, "tester", "agent-t")  # the only stack slot is this tester's
+        result = self.tracker(lane, "stack", "--", "sh", "-c", "test 'a b' = \"$0\"", "a b")["result"]
+        self.assertEqual((result["exit"], result["slot"]), (0, "the spec's own"))
+        self.assertEqual([item["feature"] for item in self.queue("test")["holders"]], [FEATURE])
+
     def test_json_shape(self) -> None:
         self.to_tester(FEATURE)
         lane = self.claim(FEATURE, "tester", "agent-t")
@@ -192,6 +199,38 @@ class MergeQueueTest(PrCase):
         self.assertEqual((last["feature"], last["result"]), (FEATURE, "merged"))
         prs = {item["feature"]: item for item in self.tracker("pr", "status")["result"]["prs"]}
         self.assertEqual((prs[FEATURE]["state"], prs[OTHER]["blocking"]), ("merged", ["be/internal/b.go"]))
+
+    def test_a_merge_train_lets_a_conflicting_pr_keep_its_review(self) -> None:
+        config = self.root / "implementation" / "workspace.json"
+        config.write_text(json.dumps({**json.loads(config.read_text(encoding="utf-8")), "merge_train": True}), encoding="utf-8")
+        self.implement_in_branch(FEATURE)
+        self.open_pr(FEATURE)
+        self.check("code-review")
+        self.handoff("tester")
+        self.finish()
+        self.implement_in_branch(OTHER)
+        self.branch_file(OTHER, "internal/b.go", "package other\n")
+        self.open_pr(OTHER)
+        self.tracker("queue", "add", "merge", FEATURE, "--parent-confirmed")
+        result = self.run_merge()
+        self.assertEqual((result["result"], result["conflicting_prs"]), ("merged", []))
+        pr = self.record(OTHER)["pr"]
+        self.assertEqual((pr["conflicts"], pr["blocking"]), ({"be": ["internal/b.go"]}, []))  # recorded, not blocking
+        self.tracker("assign", OTHER, "--role", "reviewer", "--read-only", "--parent-confirmed")
+        self.tracker("brief", OTHER, "--role", "reviewer")  # review goes on: the queue head resolves it once
+
+    def test_a_merge_train_keeps_a_returned_specs_turn(self) -> None:
+        config = self.root / "implementation" / "workspace.json"
+        config.write_text(json.dumps({**json.loads(config.read_text(encoding="utf-8")), "merge_train": True}), encoding="utf-8")
+        self.to_acceptance(FEATURE, "internal/a.go")
+        self.main_commit("internal/a.go")
+        self.tracker("queue", "add", "merge", FEATURE, "--parent-confirmed")
+        self.assertEqual(self.run_merge()["result"], "conflict")
+        self.to_acceptance(OTHER, "internal/a.go")
+        self.tracker("queue", "add", "merge", OTHER, "--parent-confirmed")
+        waiting = self.run_merge()
+        self.assertEqual((waiting["result"], waiting["behind"], waiting["files"]), ("waiting", FEATURE, ["be/internal/a.go"]))
+        self.assertTrue(self.record(FEATURE)["merge_hold"])
 
     def finish(self) -> None:
         self.tracker("requirement", "tested", self.feature, "REQ-001", "--evidence", "observed")

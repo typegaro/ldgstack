@@ -63,6 +63,24 @@ class PrCase(WorktreeCase):
         self.handoff("parent")
 
 
+class WriterConflictTest(PrCase):
+    def test_a_merge_tells_a_working_writer_to_merge_main_before_its_handoff(self) -> None:
+        self.implement_in_branch(OTHER, "internal/a.go")
+        self.branch_file(OTHER, "internal/a.go", "package other\n")
+        git(self.root / "be" / OTHER_BRANCH, "add", "-A")
+        git(self.root / "be" / OTHER_BRANCH, "commit", "-q", "-m", "Work in progress")
+        self.to_acceptance(FEATURE, "internal/a.go")
+        self.tracker("queue", "add", "merge", FEATURE, "--parent-confirmed")
+        self.assertEqual(self.tracker("queue", "run", "merge", "--parent-confirmed")["result"]["result"], "merged")
+        self.assertEqual(self.record(OTHER)["main_conflict"]["files"], ["be/internal/a.go"])
+        tell = [item for item in self.tracker("next")["result"]["actions"] if item["do"] == "tell"]
+        self.assertEqual([(item["feature"], item["role"]) for item in tell], [(OTHER, "implementer")])
+        self.assertIn(f"git -C be/{OTHER_BRANCH} merge main", tell[0]["message"])
+        git(self.root / "be" / OTHER_BRANCH, "merge", "-q", "-X", "ours", "main")
+        self.assertFalse([item for item in self.tracker("next")["result"]["actions"] if item["do"] == "tell"])
+        self.assertNotIn("main_conflict", self.record(OTHER))
+
+
 class PrOpenTest(PrCase):
     def test_conflict_refuses_and_keeps_the_record_with_the_writer(self) -> None:
         self.implement_in_branch(FEATURE, "internal/a.go")

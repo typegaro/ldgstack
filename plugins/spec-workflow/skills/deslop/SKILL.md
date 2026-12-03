@@ -10,11 +10,11 @@ Read your own diff (`git diff <base>...HEAD` in the spec checkout, plus uncommit
 ## Cut
 
 - Comments that narrate the code ("loop over users", "Phase 1", "call the API") or restate a name. Keep a comment only for a non-obvious why the code cannot show; `no-comments` runs the comment review.
-- Guards for states that cannot happen inside a validated boundary (`boundary-discipline`), fallbacks nobody asked for, retries that hide errors, catch-and-continue blocks, `|| default` that masks a bug.
+- Guards for states that cannot happen inside a validated boundary (Boundary Discipline), fallbacks nobody asked for, retries that hide errors, catch-and-continue blocks, `|| default` that masks a bug.
 - Dead code: unused parameters, exports, branches, feature flags that are always on, commented-out code, TODOs without an owner.
 - Wrappers and helpers with one caller that add no meaning; a new helper that duplicates an existing one (search before adding).
 - Debug output, temporary logging, stray `console.log`/`fmt.Println`, skipped or focused tests.
-- Over-general types and options added "for later" (`smallest-change`).
+- Over-general types and options added "for later" (Laziness Protocol).
 - Formatting churn and unrelated renames in files the change otherwise doesn't touch.
 
 ## Keep

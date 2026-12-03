@@ -87,7 +87,8 @@ def walk(catalog: Catalog, start: int, outgoing: bool) -> list[dict[str, Any]]:
 def log(catalog: Catalog, spec: Spec, manifest: dict[str, Any] | None = None) -> dict[str, Any]:
     history = [item for item in (manifest or {}).get("history", []) if item.get("specification") == spec.name]
     return {"spec": spec.summary(catalog.root), "ancestors": walk(catalog, spec.id, True), "descendants": walk(catalog, spec.id, False),
-            "history": [{key: item[key] for key in ("action", "at", "reason", "user_decision", "conflict", "status_at_edit") if key in item}
+            "history": [{key: item[key] for key in ("action", "at", "reason", "user_decision", "conflict", "status_at_edit",
+                                                    "relations_before", "relations_after") if key in item}
                         for item in history]}
 
 
@@ -104,6 +105,9 @@ def log_text(value: dict[str, Any]) -> str:
     lines.append("history:")
     for item in value.get("history", []) or [{"action": "none"}]:
         extra = "".join(f" {key}={item[key]!r}" for key in ("reason", "user_decision", "conflict") if key in item)
+        if "relations_after" in item:
+            before, after = item.get("relations_before", {}), item["relations_after"]
+            extra += "".join(f" {key}={before.get(key, [])}->{after[key]}" for key in after if before.get(key) != after[key])
         lines.append(f"  {item.get('at', '')} {item['action']}{extra}".rstrip())
     return "\n".join(lines)
 

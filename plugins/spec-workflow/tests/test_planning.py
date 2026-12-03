@@ -211,9 +211,8 @@ class RetestTest(CliTestCase):
 
 class ModelAndHookTest(unittest.TestCase):
     def test_agent_models(self) -> None:
-        expected = {"spec-planner": "opus", "spec-reviewer": "opus", "spec-implementer": "sonnet", "spec-fixer": "sonnet",
-                    "spec-tester": "sonnet", "spec-toolsmith": "sonnet"}
-        for name, model in expected.items():
+        for name in ("spec-planner", "spec-reviewer", "spec-implementer", "spec-fixer", "spec-tester", "spec-toolsmith", "comment-sicko"):
+            model = "opus"
             head = (PLUGIN / "agents" / f"{name}.md").read_text(encoding="utf-8").split("\n---\n", 1)[0]
             self.assertIn(f"\nmodel: {model}", head, name)
         planner = (PLUGIN / "agents" / "spec-planner.md").read_text(encoding="utf-8").split("\n---\n", 1)[0]

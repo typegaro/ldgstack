@@ -11,7 +11,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "spec-tracker" / "s
 
 from tracker import requirements  # noqa: E402
 
-FINDER_ROLES = ("reviewer", "tester", "fixer", "implementer", "parent")
 
 
 def read_json(path: Path) -> Any:

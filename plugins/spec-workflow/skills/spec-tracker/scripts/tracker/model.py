@@ -23,7 +23,6 @@ HANDOFFS = {
 }
 SEVERITIES = ("critical", "high", "medium", "low")
 CHECK_RESULTS = ("passed", "failed", "not_run", "not_applicable")
-BUG_STATUSES = ("open", "assigned", "fixed", "verified", "closed_not_a_bug", "follow_up")
 # A follow-up bug is real but deferred out of the acceptance gate (low severity, or medium with a user decision).
 TERMINAL_BUG_STATUSES = {"verified", "closed_not_a_bug", "follow_up"}
 BUG_TRANSITIONS = {

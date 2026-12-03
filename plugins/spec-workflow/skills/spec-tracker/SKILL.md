@@ -42,4 +42,4 @@ For `blocked`: the specs involved (path and section), the exact conflict or miss
 
 ## Gates (for reference)
 
-A spec merges only when every requirement is implemented and tested, no bug or tool gap is open, no check failed or wasn't run, a passing review and a passing test cover the exact patch that lands, and fast CI passes on the merged result. The parent and the tracker handle the rest; the [full reference](references/full-reference.md) lists every underlying command.
+A spec merges only when every requirement is implemented and tested, no bug or tool gap is open, no check failed or wasn't run, a passing review and a passing test cover the exact patch that lands, and fast CI passes on the merged result. The parent and the tracker handle the rest; the [command reference](references/commands.md) lists every underlying command.

@@ -66,17 +66,20 @@ def build_parser() -> argparse.ArgumentParser:
         "--all", action="store_true", help="include resolved items and items of superseded specs")
     commands.add_parser("risks", help="open `- **A<n>**` accepted-risk items across specs").add_argument(
         "--all", action="store_true", help="include resolved items and items of superseded specs")
-    promote = confirmed(commands, "promote")
-    promote.add_argument("spec")
-    promote.add_argument("--from", dest="draft", required=True, metavar="DRAFT", help="a specs/.drafts/ body file")
-    promote.add_argument("--reason")
-    promote.add_argument("--user-decision")
     edit = confirmed(commands, "edit")
     edit.add_argument("spec")
     edit.add_argument("--from", dest="source", required=True, metavar="FILE", help="body-only .md (draft or outside specs/)")
     edit.add_argument("--reason", required=True)
     edit.add_argument("--user-decision", help="required for in-progress or unlocked specs and conflict resolutions")
     edit.add_argument("--conflict", metavar="REFS", help="spec references whose conflict this edit resolves, e.g. 4:R7,22:R3")
+    for name in ("link", "unlink"):
+        relink = confirmed(commands, name)
+        relink.add_argument("spec")
+        for relation in RELATIONS:
+            relink.add_argument(f"--{relation.replace('_', '-')}", dest=relation, metavar="IDS",
+                                help=f"comma-separated spec ids to {'remove' if name == 'unlink' else 'add (lower ids only)'}")
+        relink.add_argument("--reason", required=True)
+        relink.add_argument("--user-decision", help="required for in-progress or unlocked specs")
     migrate = confirmed(commands, "adopt")
     migrate.add_argument("--dry-run", action="store_true")
     migrate.add_argument("--assign", action="append", default=[], metavar="STEM=KIND")
@@ -147,7 +150,10 @@ def run_locked(root: Path, args: argparse.Namespace) -> Result:
         "waves": lambda: waves(specs),
         "later": lambda: items.query(specs, "later", args.all),
         "risks": lambda: items.query(specs, "risk", args.all),
-        "promote": lambda: authoring.promote(specs, manifest, args.spec, args.draft, args.parent_confirmed, args.reason, args.user_decision),
+        "link": lambda: authoring.link(specs, manifest, args.spec, {key: getattr(args, key) for key in RELATIONS}, False, args.reason,
+                                       args.user_decision, args.parent_confirmed),
+        "unlink": lambda: authoring.link(specs, manifest, args.spec, {key: getattr(args, key) for key in RELATIONS}, True, args.reason,
+                                         args.user_decision, args.parent_confirmed),
         "edit": lambda: authoring.edit(specs, manifest, args.spec, args.source, args.reason, args.user_decision, args.conflict, args.parent_confirmed),
     }
     return handlers[args.command]()

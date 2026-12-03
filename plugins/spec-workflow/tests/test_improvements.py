@@ -304,13 +304,10 @@ class RoleTest(CliTestCase):
 
 
 class PapercutTest(CliTestCase):
-    def test_gate_accepts_both_argument_orders(self) -> None:
+    def test_gate_takes_the_feature_first(self) -> None:
         self.start()
-        process = subprocess.run([str(PLUGIN / "bin" / "spec-tracker"), "--json", "gate", "ready-test", FEATURE],
-                                 cwd=self.root, text=True, capture_output=True, check=True)
-        self.assertTrue(json.loads(process.stdout)["result"]["passed"])
-        self.assertIn("deprecated", process.stderr)
-        self.tracker("gate", FEATURE, "ready-test")
+        self.assertTrue(self.tracker("gate", FEATURE, "ready-test")["result"]["passed"])
+        self.tracker("gate", "ready-test", FEATURE, succeeds=False)
         self.tracker("gate", FEATURE, "nope", succeeds=False)
 
     def test_bug_ids_accept_short_form(self) -> None:
@@ -321,7 +318,7 @@ class PapercutTest(CliTestCase):
         self.tracker("bug", "assign", FEATURE, "BUG-001", "--fixer", "f")
         self.assertEqual(self.tracker("status", FEATURE)["result"]["bugs"], {"assigned": 1})
 
-    def test_drafts_new_from_and_promote(self) -> None:
+    def test_drafts_new_from_and_edit(self) -> None:
         drafts = self.root / "specs" / ".drafts"
         drafts.mkdir()
         (drafts / "proposal.md").write_text("# Proposal\n\n- **R1** Proposed behavior.\n\n## Testability\n\nNot applicable: test fixture.\n", encoding="utf-8")
@@ -332,15 +329,40 @@ class PapercutTest(CliTestCase):
         self.spec("validate")
 
         (drafts / "rewrite.md").write_text("# Demo v2\n\n- **R1** Better behavior.", encoding="utf-8")
-        self.spec("promote", "0", "--from", "specs/.drafts/rewrite.md", succeeds=False)
+        self.spec("edit", "0", "--from", "specs/.drafts/rewrite.md", "--reason", "rewrite", succeeds=False)
         self.tracker("init", FEATURE)
-        self.spec("promote", "0", "--from", "specs/.drafts/rewrite.md", "--parent-confirmed", succeeds=False)  # in progress: user decision
-        result = self.spec("promote", "0", "--from", "specs/.drafts/rewrite.md", "--parent-confirmed", "--user-decision", "User: rewrite it")["result"]
+        self.spec("edit", "0", "--from", "specs/.drafts/rewrite.md", "--reason", "rewrite", "--parent-confirmed", succeeds=False)  # in progress: user decision
+        result = self.spec("edit", "0", "--from", "specs/.drafts/rewrite.md", "--reason", "rewrite", "--parent-confirmed", "--user-decision", "User: rewrite it")["result"]
         self.assertIn("spec-sync", result["next"])
         self.assertIn("Better behavior.\n", (self.root / "specs" / f"{FEATURE}.md").read_text(encoding="utf-8"))
         self.spec("validate")
         (drafts / "bad.md").write_text("---\nid: 0\n---\n", encoding="utf-8")
-        self.spec("promote", "0", "--from", "specs/.drafts/bad.md", "--parent-confirmed", succeeds=False)
+        self.spec("edit", "0", "--from", "specs/.drafts/bad.md", "--reason", "rewrite", "--parent-confirmed", succeeds=False)
+
+    def test_link_and_unlink_change_relations_after_creation(self) -> None:
+        self.spec("new", "--title", "Second", "--kind", "decision")
+        third = self.spec("new", "--title", "Third", "--kind", "decision")["result"]["id"]
+        relations = lambda: self.spec("show", str(third))["result"]["content"].split("---\n")[1]
+        self.spec("link", str(third), "--depends-on", "1", "--reason", "r", succeeds=False)  # parent only
+        self.spec("link", str(third), "--depends-on", "1", "--parent-confirmed", succeeds=False)  # needs a reason
+        self.spec("link", str(third), "--reason", "r", "--parent-confirmed", succeeds=False)  # needs a relation
+        self.spec("link", str(third), "--depends-on", str(third), "--reason", "r", "--parent-confirmed", succeeds=False)  # lower ids only
+        self.spec("link", str(third), "--depends-on", "99", "--reason", "r", "--parent-confirmed", succeeds=False)
+        result = self.spec("link", str(third), "--depends-on", "0,1", "--references", "0", "--reason", "needs both", "--parent-confirmed")["result"]
+        self.assertEqual(result["relations"]["depends_on"], [0, 1])
+        self.assertIn("depends_on: [0, 1]\n", relations())
+        self.assertIn("references: [0]\n", relations())
+        self.spec("link", str(third), "--depends-on", "1", "--reason", "r", "--parent-confirmed", succeeds=False)  # no change
+        self.spec("link", str(third), "--amends", "1", "--reason", "r", "--parent-confirmed")
+        self.spec("link", str(third), "--supersedes", "1", "--reason", "r", "--parent-confirmed", succeeds=False)  # amend and supersede
+        self.spec("unlink", str(third), "--references", "1", "--reason", "r", "--parent-confirmed", succeeds=False)  # not linked
+        self.spec("unlink", str(third), "--depends-on", "0", "--amends", "1", "--reason", "only 1", "--parent-confirmed")
+        self.assertIn("depends_on: [1]\n", relations())
+        self.assertIn("amends: []\n", relations())
+        self.spec("validate")
+        history = self.spec("log", str(third))["result"]["history"]
+        self.assertEqual([item["action"] for item in history], ["link", "link", "unlink"])
+        self.assertEqual(history[-1]["relations_after"]["depends_on"], [1])
 
 
 class BashGuardTest(unittest.TestCase):
@@ -369,7 +391,8 @@ class BashGuardTest(unittest.TestCase):
         for command in (
             "python3 /x/skills/spec-cli/scripts/spec.py new --title T --kind feature",
             "cd be && python3 /x/spec.py --json archive 3 --parent-confirmed",
-            "spec restore 3 --reason r", "bin/spec unlock 3", "spec.py relock 3", "spec promote 3 --from x", "spec.py adopt --dry-run",
+            "spec restore 3 --reason r", "bin/spec unlock 3", "spec.py relock 3", "spec edit 3 --from x --reason r", "spec.py adopt --dry-run",
+            "spec link 3 --depends-on 1 --reason r", "spec.py unlink 3 --references 0 --reason r",
         ):
             self.assertEqual(self.bash(command), 2, command)
             self.assertEqual(self.bash(command, subagent=False), 0, command)

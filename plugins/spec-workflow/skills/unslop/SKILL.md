@@ -1,29 +1,39 @@
 ---
 name: unslop
-description: Remove AI tells from prose - filler openers, hedges, inflated words, rule-of-three padding, empty summaries, marketing tone, needless bold and headers, colon-and-dash chains - so text reads like a person wrote it. Use on handoffs, bug reports, specs, PR descriptions, docs, and replies, or when asked to "unslop" or tighten writing.
+description: Cut AI tells from any writing.
 ---
 
 # Unslop
 
-Write it clean the first time; a cleanup pass misses what a careful draft avoids. Then reread once for these.
+Edit text to remove AI patterns. Scan for the patterns below, then rewrite. Preserve meaning and match the intended tone.
 
-## Cut
+Rule numbers are stable ids that other skills cite. A removed rule leaves a gap.
 
-1. Openers and closers that say nothing: "Great question", "Certainly", "I hope this helps", "In summary", "Let me know if".
-2. Hedges and intensifiers: "very", "really", "quite", "essentially", "basically", "actually", "it's worth noting", "importantly".
-3. Inflated words where a plain one works: leverage (use), utilize (use), facilitate (help), robust, seamless, comprehensive, cutting-edge, delve, crucial, pivotal, landscape, tapestry, journey.
-4. Lists of three that exist for rhythm, not content. Keep the items that carry information.
-5. A summary that repeats what was just said.
-6. Bold on ordinary words, headers on two-paragraph texts, emoji, exclamation marks.
-7. Long dashes used to stitch clauses together, and colons used as mid-sentence connectors. Split the sentence instead.
-8. "Not only X but also Y", "It's not X, it's Y", and other set pieces.
-9. Vague claims without a subject or evidence ("this improves performance"). Say what, by how much, measured how, or cut it.
-10. Passive voice that hides who did it, when who matters.
-
-## Keep
-
-Every fact, number, decision, open question, and caveat. Shorter is the goal only after nothing is lost. Technical terms the reader knows stay; jargon the reader doesn't gets a plain word.
-
-## Check
-
-Read it aloud in your head. If a sentence would sound odd said to a colleague, rewrite it.
+3. No trailing "-ing" phrases that add no fact ("highlighting...", "ensuring...").
+5. No vague attributions ("experts believe"). Name the source or delete.
+7. No AI vocabulary: additionally, crucial, delve, enhance, foster, landscape, pivotal, showcase, testament, underscore, vibrant.
+8. Say "is" or "has", not "serves as", "stands as", "boasts", "features".
+9. No "not just X, but Y". State the point.
+10. Don't force ideas into threes.
+11. One name per thing. Repeat it.
+12. No "from X to Y" unless X and Y sit on a real scale.
+13. No em dashes, en dashes, or hyphens used as dashes, and no parentheses in their place. Use a period or a comma.
+14. A colon goes before a list or an example, never mid-sentence as a connector.
+15. Don't bold every proper noun or acronym.
+16. No bold label and colon that restates its line ("**Performance:** Performance improved..."). A bold lead-in that ends in a period and adds new detail is fine.
+17. Sentence case headings.
+18. No decorative emojis.
+19. Straight quotes.
+20. No chatbot phrases ("I hope this helps!", "Let me know if...").
+22. No praise or agreement openers. Respond directly.
+23. Cut filler. "In order to" becomes "to". Delete "it is important to note that".
+24. One hedge at most: "may".
+25. No generic conclusions. State specific plans or facts.
+26. No abstract metaphor nouns: substrate, wedge, vector, nexus, primitive, harness, surface, scaffolding, paradigm, ratchet, north star, flywheel. Use the concrete word.
+27. Say what it does, not how it feels. Name the mechanism or the number. Cut a sentence that could appear unchanged in another project's docs.
+28. One idea per sentence. Split a sentence the reader has to reread.
+29. Active voice. Name the actor unless it is unknown or doesn't matter.
+30. Cut adverbs or use a stronger verb. Give the number.
+31. Use the plain word: "use", not "utilize" or "leverage".
+32. No metaphor, aphorism, personified code, or figurative verb where a literal phrase exists.
+33. Write whole sentences with their articles and verbs. Spell out arrows and abbreviations.

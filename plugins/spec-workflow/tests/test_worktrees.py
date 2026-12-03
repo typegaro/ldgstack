@@ -8,7 +8,7 @@ import sys
 import unittest
 from pathlib import Path
 
-from test_workflow import FEATURE, GUARD, CliTestCase, spec_text
+from test_workflow import FEATURE, GUARD, TRACKER, CliTestCase, spec_text
 
 BRANCH = "spec-0000-demo"
 OTHER = "0001-other"
@@ -182,6 +182,41 @@ class ToolkitTest(WorktreeCase):
         self.tracker("assign", FEATURE, "--role", "implementer", "--paths", "be/internal/**", "--parent-confirmed")
         brief = self.tracker("brief", FEATURE, "--role", "implementer", "--parent-confirmed")["result"]
         self.assertIn(f"read-only: cd be/{BRANCH} && sh cmd/probe/main.sh", brief)
+
+
+class SpecToolkitTest(WorktreeCase):
+    def test_a_specs_tool_change_stays_its_own_until_archive(self) -> None:
+        main_tool = self.root / "be" / "main" / "cmd" / "probe"
+        main_tool.mkdir(parents=True)
+        (main_tool / "main.sh").write_text("exit 0\n", encoding="utf-8")
+        git(self.root / "be" / "main", "add", "-A")
+        git(self.root / "be" / "main", "commit", "-q", "-m", "Probe")
+        self.tracker("toolkit", "add", "be-probe", "--capability", "be.inspect", "--command", "cd be && sh cmd/probe/main.sh",
+                     "--location", "be/cmd/probe", "--smoke", "cd be && test -f cmd/probe/main.sh", "--owner-spec", "0000", "--mode", "read-only")
+        self.tracker("toolkit", "verify", "be-probe")
+        for feature in (FEATURE, OTHER):
+            self.tracker("init", f"specs/{feature}.md")
+            self.create(feature, "--repos", "be")
+        moved = self.root / "be" / BRANCH / "adapters" / "probe"
+        moved.mkdir(parents=True)
+        (moved / "main.sh").write_text("exit 0\n", encoding="utf-8")
+        self.tracker("toolkit", "update", "be-probe", "--smoke", "cd be && test -f adapters/probe/main.sh", "--location", "be/adapters/probe",
+                     "--feature", FEATURE)
+        shared = self.tracker("toolkit", "list")["result"]
+        self.assertEqual((shared[0]["smoke"], shared[0]["stale"]), ("cd be && test -f cmd/probe/main.sh", False))  # others unaffected
+        self.assertTrue(self.tracker("toolkit", "list", "--feature", FEATURE)["result"][0]["stale"])
+        self.tracker("toolkit", "verify", "be-probe", "--feature", OTHER)  # the other spec still passes on the shared smoke
+        self.assertEqual(self.tracker("toolkit", "verify", "be-probe", "--feature", FEATURE)["result"]["failed"], [])
+        mine = self.tracker("toolkit", "list", "--feature", FEATURE)["result"][0]
+        self.assertEqual((mine["smoke"], mine["stale"]), ("cd be && test -f adapters/probe/main.sh", False))
+        self.assertEqual(self.tracker("toolkit", "list")["result"][0]["smoke"], "cd be && test -f cmd/probe/main.sh")
+        record = json.loads((self.root / "implementation" / "active" / f"{FEATURE}.json").read_text(encoding="utf-8"))
+        self.assertIn("be-probe", record["toolkit"]["changes"])
+        sys.path.insert(0, str(TRACKER.parent))
+        from tracker import toolkit  # noqa: PLC0415 (archive's merge step, without driving the spec to acceptance)
+        self.assertEqual(toolkit.merge_changes(self.root, record), ["be-probe"])
+        shared = self.tracker("toolkit", "list")["result"][0]
+        self.assertEqual((shared["smoke"], shared["location"], shared["stale"]), ("cd be && test -f adapters/probe/main.sh", "be/adapters/probe", False))
 
 
 class AbandonTest(WorktreeCase):

@@ -143,7 +143,7 @@ class GuidanceTest(unittest.TestCase):
         self.assertIn("Never route them to the toolsmith", planning)
         self.assertIn("tool-gap add --parent-confirmed", planning)
         self.assertIn("never for the toolsmith", self.read("agents/spec-planner.md"))
-        self.assertIn("--fresh", self.read("skills/spec-orchestrator/references/manual-flow.md"))
+        self.assertIn("--fresh", self.read("skills/spec-tracker/references/commands.md"))
 
     def test_reusable_tool_rule_is_everywhere(self) -> None:
         question = "could a different tester reuse this tool for a new scenario without editing it"
@@ -157,15 +157,9 @@ class GuidanceTest(unittest.TestCase):
             self.assertIn(label, template)
 
     def test_every_principle_links_to_its_full_rule(self) -> None:
-        skill = PLUGIN / "skills" / "engineering-principles"
-        links = re.findall(r"^- \*\*\[([a-z-]+)\]\(references/([a-z-]+)\.md\)", self.read("skills/engineering-principles/SKILL.md"), re.M)
+        links = re.findall(r"^- \*\*\[[^]]+\]\(\.\./(principle-[a-z-]+)/SKILL\.md\)", self.read("skills/engineering-principles/SKILL.md"), re.M)
         self.assertEqual(len(links), 24)
-        for name, target in links:
-            self.assertEqual(name, target)
-            self.assertTrue((skill / "references" / f"{name}.md").read_text(encoding="utf-8").startswith(f"# {name}\n"), name)
-        for reference in (skill / "references").glob("*.md"):
-            for linked in re.findall(r"\]\(([a-z-]+\.md|\.\./\.\./[a-z-]+/SKILL\.md)\)", reference.read_text(encoding="utf-8")):
-                self.assertTrue((reference.parent / linked).exists(), f"{reference.name} -> {linked}")
+        self.assertEqual(set(links), {path.name for path in (PLUGIN / "skills").glob("principle-*")})
 
 
 @unittest.skipUnless((COMPAT / "specs").is_dir(), "no compatibility fixture")

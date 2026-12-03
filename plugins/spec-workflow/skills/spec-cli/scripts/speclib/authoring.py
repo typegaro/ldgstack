@@ -9,7 +9,7 @@ from typing import Any
 from pathlib import Path
 
 from . import frontmatter
-from .catalog import Catalog, label
+from .catalog import Catalog, Spec, label
 from .errors import SpecError
 
 DRAFTS = "specs/.drafts"
@@ -107,14 +107,34 @@ def read_body(catalog: Catalog, value: str) -> tuple[Path, str]:
 
 
 def edit(catalog: Catalog, manifest: dict[str, Any], value: str, source: str, reason: str, decision: str | None,
-         conflict: str | None, confirmed: bool, action: str = "edit") -> dict[str, Any]:
+         conflict: str | None, confirmed: bool) -> dict[str, Any]:
     """Replace a non-accepted (or unlocked) spec's body, logged in the archive manifest history (`spec log`)."""
     from .lock import save_manifest  # local import: lock imports tracker modules
     from tracker import store
     from tracker.model import now
 
+    spec = editable(catalog, "edit", value, reason, decision, conflict, confirmed)
+    source_path, body = read_body(catalog, source)
+    meta, _ = frontmatter.parse(spec.path.read_text(encoding="utf-8"))
+    previous = store.digest(spec.path)
+    spec.path.write_text(frontmatter.serialize(meta) + "\n" + body, encoding="utf-8")
+    if source_path.parent == (catalog.root / DRAFTS).resolve():
+        source_path.unlink()
+    entry: dict[str, Any] = {"action": "edit", "specification": spec.name, "at": now(), "reason": reason, "status_at_edit": spec.status,
+                             "previous_sha256": previous, "spec_sha256": store.digest(spec.path)}
+    if decision:
+        entry["user_decision"] = decision
+    if conflict:
+        entry["conflict"] = conflict
+    manifest["history"].append(entry)
+    save_manifest(catalog.root, manifest)
+    return changed(catalog, spec, reason, "send the record back to the implementer if requirements changed")
+
+
+def editable(catalog: Catalog, command: str, value: str, reason: str, decision: str | None, conflict: str | None, confirmed: bool) -> Spec:
+    """The spec `edit`/`link`/`unlink` may change: not frozen, with a reason, and a user decision when it is in progress or unlocked."""
     if not confirmed:
-        raise SpecError(f"{action} requires --parent-confirmed (parent only; subagents write specs/.drafts/ and report)")
+        raise SpecError(f"{command} requires --parent-confirmed (parent only; subagents write specs/.drafts/ and report)")
     if not reason.strip():
         raise SpecError("--reason must say why the spec changes")
     spec = catalog.get(value)
@@ -123,30 +143,60 @@ def edit(catalog: Catalog, manifest: dict[str, Any], value: str, source: str, re
     needs_user = spec.status in ("in_progress", "accepted") or bool(conflict)
     if needs_user and not (decision and decision.strip()):
         why = "it resolves a conflict between specs" if conflict else f"the spec is {spec.status}"
-        raise SpecError(f"{action} needs --user-decision because {why}; ask the user and quote the answer")
-    source_path, body = read_body(catalog, source)
-    meta, _ = frontmatter.parse(spec.path.read_text(encoding="utf-8"))
-    previous = store.digest(spec.path)
-    spec.path.write_text(frontmatter.serialize(meta) + "\n" + body, encoding="utf-8")
-    if source_path.parent == (catalog.root / DRAFTS).resolve():
-        source_path.unlink()
-    entry: dict[str, Any] = {"action": "edit", "specification": spec.name, "at": now(), "reason": reason, "status_at_edit": spec.status,
-                             "previous_sha256": previous, "spec_sha256": store.digest(spec.path), "via": action}
-    if decision:
-        entry["user_decision"] = decision
-    if conflict:
-        entry["conflict"] = conflict
-    manifest["history"].append(entry)
-    save_manifest(catalog.root, manifest)
+        raise SpecError(f"{command} needs --user-decision because {why}; ask the user and quote the answer")
+    return spec
+
+
+def changed(catalog: Catalog, spec: Spec, reason: str, advice: str) -> dict[str, Any]:
     result = {"id": spec.id, "name": spec.name, "path": spec.path.relative_to(catalog.root).as_posix(), "logged": True}
     if spec.status == "in_progress":
         result["next"] = (f"tracker spec-sync {spec.feature} --reason \"{reason}\" --parent-confirmed "
-                          "(re-imports and invalidates only changed requirements); "
-                          "send the record back to the implementer if requirements changed")
+                          f"(re-imports and invalidates only changed requirements); {advice}")
     return result
 
 
-def promote(catalog: Catalog, manifest: dict[str, Any], value: str, draft: str, confirmed: bool, reason: str | None,
-            decision: str | None) -> dict[str, Any]:
-    """Deprecated alias of `edit` for drafts."""
-    return edit(catalog, manifest, value, draft, reason or "promote draft", decision, None, confirmed, action="promote")
+def link(catalog: Catalog, manifest: dict[str, Any], value: str, changes: dict[str, str | None], remove: bool, reason: str,
+         decision: str | None, confirmed: bool) -> dict[str, Any]:
+    """Add (`link`) or remove (`unlink`) relation targets in a non-accepted (or unlocked) spec's frontmatter, logged like `edit`."""
+    from .lock import save_manifest
+    from tracker import store
+    from tracker.model import now
+
+    command = "unlink" if remove else "link"
+    requested = {relation: parse_ids(changes.get(relation)) for relation in frontmatter.RELATIONS}
+    if not any(requested.values()):
+        raise SpecError(f"{command} needs at least one of " + ", ".join(f"--{relation.replace('_', '-')}" for relation in frontmatter.RELATIONS))
+    spec = editable(catalog, command, value, reason, decision, None, confirmed)
+    text = spec.path.read_text(encoding="utf-8")
+    meta, body = frontmatter.parse(text)
+    before = {relation: list(meta[relation]) for relation in frontmatter.RELATIONS}
+    for relation, targets in requested.items():
+        current = set(meta[relation])
+        if remove:
+            absent = [target for target in targets if target not in current]
+            if absent:
+                raise SpecError(f"{spec.name} has no {relation} link to {absent}")
+            meta[relation] = sorted(current - set(targets))
+            continue
+        invalid = [target for target in targets if target >= spec.id or target not in catalog.specs]
+        if invalid:
+            raise SpecError(f"{relation} targets must be existing specs with a lower id than {spec.id}: {invalid}")
+        meta[relation] = sorted(current | set(targets))
+    both = set(meta["amends"]) & set(meta["supersedes"])
+    if both:
+        raise SpecError(f"{spec.name} cannot both amend and supersede {sorted(both)}")
+    after = {relation: meta[relation] for relation in frontmatter.RELATIONS}
+    if after == before:
+        raise SpecError(f"{command} changes nothing: {spec.name} already has these links")
+    previous = store.digest(spec.path)
+    spec.path.write_text(frontmatter.serialize(meta) + body, encoding="utf-8")
+    entry: dict[str, Any] = {"action": command, "specification": spec.name, "at": now(), "reason": reason, "status_at_edit": spec.status,
+                             "relations_before": before, "relations_after": after,
+                             "previous_sha256": previous, "spec_sha256": store.digest(spec.path)}
+    if decision:
+        entry["user_decision"] = decision
+    manifest["history"].append(entry)
+    save_manifest(catalog.root, manifest)
+    result = changed(catalog, spec, reason, "rerun `spec ready`/`waves`: depends_on and amends decide the order")
+    result["relations"] = after
+    return result

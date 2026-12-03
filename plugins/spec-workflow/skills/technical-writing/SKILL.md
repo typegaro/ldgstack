@@ -1,36 +1,69 @@
 ---
 name: technical-writing
-description: Standard for documentation, READMEs, RFCs, specs prose, PR descriptions, handoff notes, and commit messages - pick one document type (tutorial, how-to, reference, explanation), write for the reader's task, use plain controlled English, and follow the project's commit rules. Use when writing or editing any of these.
+description: "Layered technical-writing standard: Diátaxis structure, Google developer style sentences, STE instruction rules, Global English syntax. Use for /technical-writing or when writing or reviewing docs, RFCs, readmes, PR descriptions, or commit messages."
 ---
 
 # Technical writing
 
-## Pick the type
+Write so a tired engineer understands on the first read.
 
-Each document is one of these; don't mix them:
+- Cut every word that does no work.
+- Use the short, everyday word: "use", not "utilize".
+- When a rule makes a sentence worse, fix the sentence another way or leave it alone.
+- Write the real symbol, file, flag, or command name, not a synonym or a description of it.
+- Don't invent jargon. Use the words a developer would say out loud. Say what a named pattern means the first time.
 
-- **Tutorial**: a learner follows steps to a first success. Every step works as written.
-- **How-to**: a practitioner gets one task done. Numbered steps, prerequisites first, no theory.
-- **Reference**: facts to look up (commands, flags, fields, config). Complete, consistent, no narrative.
-- **Explanation**: why the design is the way it is, alternatives, trade-offs.
+## Vary the rhythm
 
-A README is usually a short explanation plus a how-to for the first run, with reference linked out.
+- Mix sentence lengths. Split the sentence that carries two thoughts. Keep the long sentence that carries one.
+- Have a view in explanation. Keep reference dry.
+- Be specific. Not "schema changes can cause issues" but "a column rename fails the build".
 
-## Sentences
+## Pick the mode first (Diátaxis)
 
-- Write for the reader's task: what they want to do, then how.
-- One idea per sentence, short sentences, active voice, present tense, second person for instructions ("Run `make test`").
-- One word per concept: once you call it a "spec", don't switch to "specification document".
-- Keep articles ("the", "a"); don't write telegraph style.
-- Prefer a plain verb to an `-ing` noun: "to configure" over "the configuring of".
-- Global English: no idioms, no culture-specific jokes, no ambiguous pronouns.
-- Code, commands, paths, and identifiers in backticks; full commands that can be copied.
-- Then run `unslop`.
+One document, one mode. Don't mix modes. Split and link instead.
 
-## PR descriptions (local PRs and GitHub)
+- **Tutorial: learning by doing.** Say what the learner will build. Every step produces a visible result, and you say what they should see. Explanation gets one clause and a link.
+- **How-to: steps to a goal.** Solve the reader's problem. Assume competence. Action only. Allow forks. Name the guide by the task.
+- **Reference: facts for lookup.** Only describe. Be dry, complete, and sure. Mirror the structure of the thing described.
+- **Explanation: understanding and why.** One bounded topic. Give context: design decisions, history, constraints, alternatives. Opinion is allowed here and nowhere else.
 
-A one-minute briefing for someone with the diff. Sections, dropping the empty ones: **Why** (problem and approach, 1-3 sentences), **What changed** (1-3 bullets), **Scope** (what it leaves out), **Trade-offs** (only rejected alternatives a reviewer would ask about), **Blast radius** (who it touches and why that's safe), **Verification** (real commands or flows and their results). Evidence artifacts (logs, screenshots, swarm tables) are linked, not pasted.
+## Write sentences to the reader (Google developer style)
 
-## Commit messages
+- Talk to the reader as "you", in the present tense.
+- Say who does what. Passive is fine only when the actor is unknown or beside the point.
+- Write instructions as commands. Put the condition before the instruction and the common case first.
+- No buzzwords, no figurative language, no "please", and never "simply", "easy", or "quickly" in a procedure.
+- Don't pre-announce, and don't start consecutive sentences with the same phrase.
+- Link with words that say where the link goes.
+- Headings carry the point, in sentence case. One h1 per page, no skipped levels.
+- Numbered lists for sequences, bullets for everything else. Introduce a list with a complete sentence. Keep items parallel.
+- Code goes in code font. UI elements go in bold. Use serial commas. Drop "etc.".
 
-Follow the project's rules first (CLAUDE.md, AGENTS.md, CONTRIBUTING). When they say nothing: one short imperative subject line naming what changed, a body only when the why isn't obvious, no restating the subject. Never add attribution lines the project or user forbids.
+## Make statements load one at a time (STE rules)
+
+- One instruction per sentence. One thought per sentence everywhere else.
+- Split instructions longer than about 20 words and other sentences longer than about 25.
+- Put the warning or condition before the step it guards.
+- Keep "the" and "a".
+- Give each word one meaning, and pick one word per action.
+- Write procedures as direct commands, never as narration and never in the passive.
+- Avoid "-ing" words where you can.
+
+## Leave no sentence open to two readings (Global English)
+
+- Keep words like "only" and "not" next to the word they change.
+- Break up long noun strings.
+- Make every "it", "they", and "this" point at one obvious thing. Never use "this" or "which" to point at a whole clause.
+- Don't drop verbs, or the small words that show structure, such as "that".
+- Repeat the article in a series when it prevents a misread. Say which parts "and" or "or" joins.
+- Use periods, not semicolons or em dashes. No slashes, and no "(s)". Make text in parentheses a full grammatical unit.
+- Call each thing by one name, everywhere.
+- Skip idioms, colloquialisms, Latin abbreviations, and metaphors.
+
+## Voice and repo specifics
+
+- Apply the **unslop** skill to every doc this skill touches. That skill owns the slop-pattern catalog: AI vocabulary, filler, hedging, formatting tells.
+- PR descriptions and commit messages are writing too. Every layer except Diátaxis applies to them. A PR body is a briefing that a reviewer can read in under a minute. Do not paste swarm logs, SHA lists, or metric tables. Link them.
+- Product UI strings are not documentation. Use your product's copy guidelines for those.
+- Indent code snippets with tabs. Write real paths. Make every count or tree claim true at the commit that lands it, and include the command that regenerates it.

@@ -33,6 +33,7 @@ OpenCode 2.x also needs the agents linked once; see [spec-workflow › Install](
 package.json, index.js              OpenCode package entry (→ plugins/spec-workflow/opencode/plugin.js)
 plugins/spec-workflow/
   skills/ agents/ hooks/ bin/       shared source (Claude Code format)
+  pstack/                           the pstack fork: pinned upstream commit, file list, sync script
   .claude-plugin/                   Claude Code manifest
   opencode/                         OpenCode plugin, generated agents, build.py, install.sh
   tests/                            Python and Node suites

@@ -1,22 +1,45 @@
 ---
 name: tdd
-description: Fix a bug test-first when there is a cheap, focused test path - write the smallest regression test, watch it fail for the right reason, fix, watch it pass - and fall back to the closest executable check when a test would be brittle or expensive. Use for bug fixes (fixer rounds), "/tdd", or "write the failing test first".
+description: "Use only when the user explicitly asks for TDD, a failing test, or a regression test, OR when the bug has an obvious cheap local test target. Skip when the test path is unclear, expensive, integration-heavy, or not requested."
 ---
 
-# Test-first bug fix
+# TDD Bug Fix
 
-1. **Pin the bug.** State the intended behavior, the current behavior, and the smallest input that shows the difference (the bug's reproduction is your start).
-2. **Pick the narrowest existing test layer** for that code path: unit, component, integration, or the project's E2E driver. Don't build new harness just for this.
-3. **Write the failing test.** It encodes the intended behavior from the spec or bug, not the current implementation (`test-behavior`).
-4. **Run it before fixing.** It must fail, and for the reason the bug describes. A pass, or a failure for another reason, means the test is wrong: fix the test first.
-5. **Fix** with the smallest production change that satisfies it, at the root cause (`fix-root-causes`).
-6. **Rerun** the new test and the focused suite around it.
-7. **Commit in story order** when practical: the failing test, then the fix (`verifiable-units`).
+When fixing a bug with a clear, cheap test path, make the broken behavior executable before changing production code. The goal is a focused regression test that fails before the fix and passes after it.
 
-## When a test is the wrong tool
+Do not force a test when it would be impractical. If the available test would require broad harness setup, brittle mocks, slow end-to-end infrastructure, production-only state, vague reproduction steps, or large unrelated fixture churn, skip adding a new test and use the closest useful verification instead.
 
-Skip a new test when it would mostly test mocks, pin implementation details, depend on timing or global state, need heavy infrastructure for a small fix, or be deleted right after. Use the closest executable check instead (a script, the CLI, the toolkit driver, a dev-inspection query) and record it as the bug's regression evidence. No test beats a bad test.
+## Workflow
 
-## Report
+1. **Understand the bug.** Identify the intended behavior, current behavior, affected path, and smallest observable reproduction.
+2. **Choose the narrowest executable check.** Prefer the closest unit, component, integration, or regression test already used for that codepath. If no practical test path is obvious, do not create one from scratch just to satisfy the workflow.
+3. **Write the failing test first.** Add the smallest focused test that would have caught the bug. The test should encode intended behavior, not mirror the current implementation.
+4. **Run the new test before fixing.** Confirm it fails for the intended reason. If it passes or fails for an unrelated reason, correct the test or reproduction before editing the implementation.
+5. **Fix the bug.** Make the smallest production change that satisfies the intended behavior while preserving nearby contracts.
+6. **Rerun the regression test.** Confirm the test now passes.
 
-`bug fixed --regression` names the test (or check), the failure it showed before the fix, and the pass after.
+## If a Failing Test Is Impractical
+
+Use the closest executable regression check instead: a targeted script, manual reproduction command, browser automation, snapshot comparison, log assertion, or focused integration check.
+
+Prefer no new test over a bad test. A bad test is one that mostly tests mocks, encodes current implementation details, depends on timing or unrelated global state, needs expensive infrastructure for a small fix, or would be deleted immediately after proving the fix.
+
+## Guardrails
+
+- Do not change tests merely to match a wrong implementation.
+- Do not weaken existing assertions unless the expected behavior has genuinely changed and the reason is clear.
+- Keep the regression test focused on the bug. Avoid broad fixture churn or unrelated coverage expansion.
+- If the bug is flaky, make the test deterministic where possible and document the signal being locked down.
+- If the bug exposes a broader class of failures, first land the focused regression path, then consider additional sibling coverage.
+
+## Final Response
+
+Report the evidence, not just the outcome:
+
+- Name the failing-before test or executable check and the failure it produced.
+- Name the passing-after test run and any nearby validation performed.
+- If failing-before evidence could not be demonstrated, state why and describe the closest regression check used instead.
+
+## In a spec run
+
+Write the test from the spec requirement or the bug record, not from the current implementation. Run it through the toolchain prefix the brief names.

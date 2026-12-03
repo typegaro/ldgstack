@@ -1,6 +1,6 @@
 # Planning (planner role)
 
-A plan turns one spec into batches that an efficient execution model follows literally. In the pilot project (specs 0033/0034), every executor question came from a plan gap: missed files (an icons file, a migration version constant, loader code for a fallback), a known risk written as a note instead of a step, a backfill that rewrote immutable snapshots, and a wrong weekday. Close those gaps here.
+A plan turns one spec into batches that an efficient execution model follows literally. Every question the executor has to ask is a plan gap: a missed file (a constant, a loader, a registry), a known risk written as a note instead of a step, a data rewrite where a read-time fallback would do, or a fact taken from memory. Close those gaps here.
 
 ## Mandatory checks (before writing the plan)
 
@@ -56,7 +56,7 @@ A plan turns one spec into batches that an efficient execution model follows lit
 - Name exact files and symbols. "Update the loader" is a gap; "`be/internal/chat/store.go` `loadRun`: add `subagent_count` to the SELECT and scan" is a step.
 - Name the `check add` names the executor records, so retests can re-record the same names.
 
-## Testability requirements (since 0.7.1)
+## Testability requirements
 
 - Requirements under the spec's `## Testability` (inspect commands, drivers, faults, mocks, environment support) are ordinary executor work. Plan them as normal batches, usually the last batch or inside the batch whose feature they exercise. Never route them to the toolsmith.
 - Each tool is a reusable, generic command (subcommands, flags, JSON output, `--help`) in a toolkit location (`be/cmd/<tool>`, `fe/tools/<tool>`, `tools/<tool>`). It is never a one-off script or a fixture-bound test program. Tests may call it.

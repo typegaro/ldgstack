@@ -104,7 +104,7 @@ def long_context(runs: list[Metrics]) -> Finding | None:
         "runs.long-context", f"Runs grow past {LONG_CONTEXT // 1000}k context tokens", sum(value(run) for run in long_runs), len(long_runs),
         "weighted cost above ~15k per call (a ~150k context) minus one extra onboarding, i.e. splitting each run once",
         [f"{len(long_runs)} runs; final contexts " + ", ".join(f"{run['tokens']['final_context']:,}" for run in long_runs), *top(long_runs, value)],
-        "skills/spec-orchestrator/SKILL.md", "Loop (step 5) / Delegation prompts",
+        "skills/spec-orchestrator/SKILL.md", "Supervising agents",
         "For specs with many requirements, delegate implementation in requirement batches to fresh implementers; "
         "the record carries state between them. Each batch hands back to the parent, then one reviewer covers all.", "none",
     )
@@ -119,7 +119,7 @@ def followups(runs: list[Metrics]) -> Finding | None:
         "runs.followup-onboarding", "Small follow-up rounds pay full onboarding", sum(value(run) for run in small), len(small),
         "onboarding cost (calls until the first edit/test/http/inspect action) x 0.7, saved by resuming the previous agent",
         [f"{len(small)} runs with <= 40 tool calls; onboarding " + ", ".join(f"{run['turns']['onboarding_weighted']:,}" for run in small[:6]), *top(small, value)],
-        "skills/spec-orchestrator/SKILL.md", "Delegation prompts",
+        "skills/spec-orchestrator/SKILL.md", "Supervising agents",
         "Allow a retest to resume the tester that found the bug (SendMessage) and a follow-up fix to resume the same fixer, "
         "instead of spawning fresh agents. Keep a fresh reviewer and a fresh tester for every first round.",
         "low: a resumed tester is still independent of the fixer; it may anchor on its own earlier reproduction, so require it to "
@@ -226,7 +226,7 @@ def early_stops(runs: list[Metrics]) -> Finding | None:
         "runs.early-stop", "Agents stop early (rate limit, crash, kill)", sum(run["turns"]["onboarding_weighted"] for run in stopped), len(stopped),
         "one onboarding per stopped run, saved by resuming the same agent instead of a fresh spawn",
         [f"{label(run)}: notifications {', '.join(run['notifications']) or 'none'}, api errors {run['api_errors'] or 'none'}" for run in stopped[:4]],
-        "skills/spec-orchestrator/SKILL.md", "Resuming",
+        "skills/spec-orchestrator/references/procedures.md", "Resuming",
         "After a rate limit or stop, resume the same agent with SendMessage (it keeps its context) before spawning a fresh one.", "none",
     )
 
@@ -239,7 +239,7 @@ def bookkeeping(runs: list[Metrics]) -> Finding | None:
         "runs.bookkeeping", "Agent runs that only update the tracker", int(sum(run["tokens"]["weighted"] for run in only) * 0.9), len(only),
         "weighted cost of the run x 0.9 (the parent light path costs a few calls)",
         [f"{label(run)}: {run['tokens']['weighted']:,}" for run in only[:4]],
-        "skills/spec-orchestrator/SKILL.md", "Light path (trivial tracker bookkeeping)",
+        "skills/spec-orchestrator/references/procedures.md", "Light path (trivial tracker bookkeeping)",
         "Use the parent light path for marking requirements from existing passed checks.", "none: the light path requires independent check evidence",
     )
 
@@ -294,7 +294,7 @@ def test_waiting(runs: list[Metrics]) -> Finding | None:
         [f"{len(waiting)} runs, {total:,} s of test+build of {sum(run['active_seconds'] for run in waiting):,} s active",
          *[f"{label(run)}: test {run['bash_seconds']['test']:,} s, build {run['bash_seconds']['build']:,} s of {run['active_seconds']:,} s active "
            f"(wall {run['wall_seconds']:,} s)" for run in sorted(waiting, key=lambda run: (-share(run), run["id"]))[:4]]],
-        "skills/spec-orchestrator/SKILL.md", "Parallel scheduling / Parallel testing",
+        "skills/spec-orchestrator/references/procedures.md", "Worktree mode",
         "Schedule a parallel-runner tooling spec (`test.runner`): parallel workers, a production build instead of a dev server for "
         "e2e, and focused test commands per batch; agents run the full suite once before handoff.", "none",
     )

@@ -68,6 +68,8 @@ export function loadSkills(directory = SKILLS) {
     const file = path.join(directory, entry.name, "SKILL.md")
     if (!fs.existsSync(file)) return []
     const { fields, body } = frontmatter(fs.readFileSync(file, "utf8"))
+    // The principle skills are read through the engineering-principles index, not listed.
+    if (fields["disable-model-invocation"] === "true") return []
     return [{ id: entry.name, name: fields.name || entry.name, description: fields.description, path: file, content: body }]
   })
 }

@@ -35,7 +35,7 @@ WARNINGS: list[str] = []
 MANIFEST = "implementation/spec-archive.json"
 DRAFTS = "specs/.drafts/"
 SPEC_COMMANDS = {"spec.py", "spec"}
-MUTATING_SPEC_COMMANDS = {"new", "edit", "archive", "restore", "unlock", "relock", "promote", "adopt", "defer", "undefer"}
+MUTATING_SPEC_COMMANDS = {"new", "edit", "link", "unlink", "archive", "restore", "unlock", "relock", "adopt", "defer", "undefer"}
 # Commands whose path arguments are written; a best-effort net, since Bash can write files in many other ways.
 WRITING_COMMANDS = {"mv", "rm", "touch", "tee", "truncate", "mkdir", "rmdir"}
 DESTINATION_COMMANDS = {"cp", "install", "ln", "rsync"}  # only the last argument is written
@@ -295,7 +295,7 @@ def spec_cli_denial(segment: list[str]) -> str | None:
             continue
         rest = [word for word in segment[index + 1:] if not word.startswith("-")]
         if rest and rest[0] in MUTATING_SPEC_COMMANDS:
-            return f"Subagents must not run `spec.py {rest[0]}`; only the parent creates, promotes, archives, or unlocks specs. " + SUBAGENT_SPECS
+            return f"Subagents must not run `spec.py {rest[0]}`; only the parent creates, edits, archives, or unlocks specs. " + SUBAGENT_SPECS
     return None
 
 
